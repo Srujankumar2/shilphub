@@ -1,0 +1,24 @@
+{
+  "contractor": {
+    "email": "contractor.staging@example.com",
+    "password": "CHANGE_ME_STRONG_STAGING_PASSWORD"
+  },
+  "supplier": {
+    "email": "supplier.staging@example.com",
+    "password": "CHANGE_ME_STRONG_STAGING_PASSWORD"
+  },
+  "equipment_owner": {
+    "email": "owner.staging@example.com",
+    "password": "CHANGE_ME_STRONG_STAGING_PASSWORD"
+  },
+  "suspended": {
+    "email": "suspended.staging@example.com",
+    "password": "CHANGE_ME_STRONG_STAGING_PASSWORD"
+  },
+  "fixtures": {
+    "material_id": "90000000-0000-0000-0000-000000000001",
+    "equipment_id": "90000000-0000-0000-0000-000000000002",
+    "supplier_saved_address_id": "90000000-0000-0000-0000-000000000003",
+    "private_conversation_id": ""
+  }
+}

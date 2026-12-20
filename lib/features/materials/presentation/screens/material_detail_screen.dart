@@ -1,0 +1,319 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'package:shilphub/core/errors/app_exception.dart';
+import 'package:shilphub/core/responsive/responsive_builder.dart';
+import 'package:shilphub/core/routing/route_names.dart';
+import 'package:shilphub/core/theme/app_colors.dart';
+import 'package:shilphub/core/theme/app_spacing.dart';
+import 'package:shilphub/core/utils/formatters.dart';
+import 'package:shilphub/core/utils/validators.dart';
+import 'package:shilphub/core/widgets/app_button.dart';
+import 'package:shilphub/core/widgets/app_card.dart';
+import 'package:shilphub/core/widgets/app_text_field.dart';
+import 'package:shilphub/core/widgets/error_state_view.dart';
+import 'package:shilphub/core/widgets/marketplace_ui.dart';
+import 'package:shilphub/core/widgets/status_badge.dart';
+import 'package:shilphub/models/material_model.dart';
+import 'package:shilphub/models/saved_address_model.dart';
+import 'package:shilphub/providers/app_providers.dart';
+import 'package:shilphub/providers/auth_provider.dart';
+import 'package:shilphub/repositories/supabase/supabase_order_repository.dart';
+
+class MaterialDetailScreen extends ConsumerWidget {
+  const MaterialDetailScreen({super.key, required this.materialId});
+
+  final String materialId;
+
+  Future<void> _showOrderDialog(
+    BuildContext context,
+    WidgetRef ref,
+    MaterialModel item,
+  ) async {
+    final user = ref.read(authenticatedProfileProvider);
+    if (user == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Sign in to place a material order.')),
+      );
+      await context.push(RoutePaths.login);
+      return;
+    }
+
+    final qtyCtrl = TextEditingController(text: '1');
+    final addrCtrl = TextEditingController(text: user.location);
+    var fulfillment = FulfillmentMethod.delivery;
+    final formKey = GlobalKey<FormState>();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (dialogCtx, setDialogState) => AlertDialog(
+          title: Text('Order ${item.name}'),
+          content: SizedBox(
+            width: 440,
+            child: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AppTextField(
+                    controller: qtyCtrl,
+                    label: 'Quantity (${item.unit}s, max ${item.quantity})',
+                    keyboardType: TextInputType.number,
+                    validator: (v) =>
+                        Validators.positiveNumber(v, fieldName: 'Quantity'),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  DropdownButtonFormField<FulfillmentMethod>(
+                    initialValue: fulfillment,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Fulfillment Method',
+                    ),
+                    items: const [
+                      DropdownMenuItem(
+                        value: FulfillmentMethod.delivery,
+                        child: Text('Delivery'),
+                      ),
+                      DropdownMenuItem(
+                        value: FulfillmentMethod.pickup,
+                        child: Text('Customer Pickup'),
+                      ),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) setDialogState(() => fulfillment = v);
+                    },
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  AppTextField(
+                    controller: addrCtrl,
+                    label: 'Delivery / Site Address',
+                    validator: (v) =>
+                        Validators.requiredField(v, fieldName: 'Address'),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'Total price is calculated securely on the server with atomic stock reservation.',
+                    style: Theme.of(dialogCtx).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogCtx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (formKey.currentState?.validate() ?? false) {
+                  Navigator.of(dialogCtx).pop(true);
+                }
+              },
+              child: const Text('Place Order'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final qtyText = qtyCtrl.text.trim();
+    final addrText = addrCtrl.text.trim();
+    qtyCtrl.dispose();
+    addrCtrl.dispose();
+    if (confirmed != true || !context.mounted) return;
+
+    final repo = ref.read(orderRepositoryProvider);
+    if (repo is! SupabaseOrderRepository) return;
+
+    try {
+      await repo.placeOrder(
+        materialId: item.id,
+        quantity: double.parse(qtyText),
+        fulfillmentMethod: fulfillment,
+        destinationAddress: addrText,
+      );
+      ref.invalidate(ordersProvider);
+      ref.invalidate(materialsProvider);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Order placed! View route map from Orders.'),
+        ),
+      );
+      context.go(RoutePaths.orders);
+    } on AppException catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final isLive = ref.watch(isLiveMarketplaceProvider);
+    final materialsAsync = ref.watch(materialsProvider);
+
+    return materialsAsync.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (e, _) => ErrorStateView(title: 'Error', message: '$e'),
+      data: (materials) {
+        final item = materials.where((m) => m.id == materialId).firstOrNull;
+        if (item == null) {
+          return ErrorStateView(
+            title: 'Material not found',
+            message: 'Could not locate material "$materialId".',
+            actionLabel: 'Back to Materials',
+            onAction: () => context.go(RoutePaths.materials),
+          );
+        }
+
+        return SingleChildScrollView(
+          child: ContentContainer(
+            maxWidth: 880,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextButton.icon(
+                  onPressed: () => context.go(RoutePaths.materials),
+                  icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                  label: const Text('All Materials'),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                if (!isLive) ...[
+                  const DemoDataBanner(),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+                AppCard(
+                  padding: EdgeInsets.zero,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ConstructionVisual(
+                        icon: Icons.inventory_2_outlined,
+                        label: item.category,
+                        height: 180,
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.all(AppSpacing.xl),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            StatusBadge(
+                              label: item.category,
+                              tone: StatusBadgeTone.info,
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            Text(
+                              item.name,
+                              style: theme.textTheme.headlineMedium,
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            Text(
+                              '${Formatters.currency(item.price)} / ${item.unit}',
+                              style: theme.textTheme.headlineSmall?.copyWith(
+                                color: theme.brightness == Brightness.dark
+                                    ? AppColors.constructionYellow
+                                    : AppColors.primaryNavy,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            Wrap(
+                              spacing: AppSpacing.lg,
+                              runSpacing: AppSpacing.sm,
+                              children: [
+                                InfoRow(
+                                  icon: Icons.layers_outlined,
+                                  label:
+                                      'Available quantity: ${item.quantity} ${item.unit}s',
+                                ),
+                                InfoRow(
+                                  icon: Icons.location_on_outlined,
+                                  label: item.location,
+                                ),
+                                InfoRow(
+                                  icon: Icons.shield_outlined,
+                                  label: item.supplierPhone.isNotEmpty
+                                      ? item.supplierPhone
+                                      : 'Exact address shared after order',
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: AppSpacing.lg),
+                            Text(
+                              'Description',
+                              style: theme.textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                            Text(
+                              item.description,
+                              style: theme.textTheme.bodyMedium,
+                            ),
+                            const SizedBox(height: AppSpacing.lg),
+                            Text(
+                              'Supplier',
+                              style: theme.textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                            InkWell(
+                              onTap: () => context.go(
+                                RoutePaths.supplierDetail(item.supplierId),
+                              ),
+                              child: Text(
+                                item.supplierName,
+                                style: theme.textTheme.bodyLarge?.copyWith(
+                                  decoration: TextDecoration.underline,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.xl),
+                            Wrap(
+                              spacing: AppSpacing.sm,
+                              runSpacing: AppSpacing.sm,
+                              children: [
+                                AppButton(
+                                  label: isLive
+                                      ? 'Place Order'
+                                      : 'Order (Backend Pending)',
+                                  variant: AppButtonVariant.accent,
+                                  onPressed: () {
+                                    if (isLive) {
+                                      _showOrderDialog(context, ref, item);
+                                    } else {
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                            const SnackBar(
+                                              content: Text(
+                                                'Run with config/env.staging.json to place live Supabase orders.',
+                                              ),
+                                            ),
+                                          );
+                                    }
+                                  },
+                                ),
+                                AppButton(
+                                  label: 'Contact Supplier',
+                                  variant: AppButtonVariant.outline,
+                                  icon: Icons.chat_bubble_outline_rounded,
+                                  onPressed: () => context.go(RoutePaths.chat),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

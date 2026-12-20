@@ -1,0 +1,256 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'package:shilphub/core/routing/route_names.dart';
+import 'package:shilphub/core/widgets/error_state_view.dart';
+import 'package:shilphub/features/admin/presentation/screens/admin_access_denied_screen.dart';
+import 'package:shilphub/features/admin/presentation/screens/admin_dashboard_screen.dart';
+import 'package:shilphub/features/auth/presentation/screens/login_screen.dart';
+import 'package:shilphub/features/auth/presentation/screens/register_screen.dart';
+import 'package:shilphub/features/chat/presentation/screens/chat_screen.dart';
+import 'package:shilphub/features/equipment/presentation/screens/equipment_detail_screen.dart';
+import 'package:shilphub/features/equipment/presentation/screens/equipment_screen.dart';
+import 'package:shilphub/features/equipment/presentation/screens/post_equipment_screen.dart';
+import 'package:shilphub/features/home/presentation/screens/home_screen.dart';
+import 'package:shilphub/features/how_it_works/presentation/screens/how_it_works_screen.dart';
+import 'package:shilphub/features/jobs/presentation/screens/job_detail_screen.dart';
+import 'package:shilphub/features/jobs/presentation/screens/jobs_screen.dart';
+import 'package:shilphub/features/jobs/presentation/screens/post_job_screen.dart';
+import 'package:shilphub/features/marketplace/presentation/screens/marketplace_screen.dart';
+import 'package:shilphub/features/materials/presentation/screens/material_detail_screen.dart';
+import 'package:shilphub/features/materials/presentation/screens/materials_screen.dart';
+import 'package:shilphub/features/materials/presentation/screens/post_material_screen.dart';
+import 'package:shilphub/features/orders/presentation/screens/orders_screen.dart';
+import 'package:shilphub/features/profile/presentation/screens/profile_screen.dart';
+import 'package:shilphub/features/rentals/presentation/screens/rentals_screen.dart';
+import 'package:shilphub/features/suppliers/presentation/screens/supplier_detail_screen.dart';
+import 'package:shilphub/features/suppliers/presentation/screens/suppliers_screen.dart';
+import 'package:shilphub/features/workers/presentation/screens/worker_detail_screen.dart';
+import 'package:shilphub/features/workers/presentation/screens/workers_screen.dart';
+import 'package:shilphub/layouts/adaptive_layout.dart';
+import 'package:shilphub/providers/app_providers.dart';
+import 'package:shilphub/providers/auth_provider.dart';
+
+class _RouterRefreshNotifier extends ChangeNotifier {
+  void refresh() => notifyListeners();
+}
+
+/// Shared declarative router supporting deep linking on Web and Android.
+final appRouterProvider = Provider<GoRouter>((ref) {
+  final rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
+  final shellNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'shell');
+  final refreshNotifier = _RouterRefreshNotifier();
+
+  ref.listen<bool>(isAdminAuthorizedProvider, (_, _) {
+    refreshNotifier.refresh();
+  });
+  ref.listen<AppAuthState>(authStateProvider, (prev, next) {
+    if (prev?.status != next.status || prev?.profile?.id != next.profile?.id) {
+      refreshNotifier.refresh();
+    }
+  });
+  ref.onDispose(refreshNotifier.dispose);
+
+  return GoRouter(
+    navigatorKey: rootNavigatorKey,
+    initialLocation: RoutePaths.home,
+    debugLogDiagnostics: false,
+    refreshListenable: refreshNotifier,
+    redirect: (context, state) {
+      final path = state.uri.path;
+      final isAdminPath =
+          path == RoutePaths.admin || path.startsWith('/admin/');
+      if (isAdminPath &&
+          path != RoutePaths.adminAccessDenied &&
+          !ref.read(isAdminAuthorizedProvider)) {
+        return RoutePaths.adminAccessDenied;
+      }
+      return null;
+    },
+    routes: [
+      ShellRoute(
+        navigatorKey: shellNavigatorKey,
+        builder: (context, state, child) =>
+            AdaptiveLayout(currentLocation: state.uri.path, child: child),
+        routes: [
+          GoRoute(
+            path: RoutePaths.home,
+            name: RouteNames.home,
+            pageBuilder: (context, state) =>
+                const NoTransitionPage(child: HomeScreen()),
+          ),
+          GoRoute(
+            path: RoutePaths.marketplace,
+            name: RouteNames.marketplace,
+            pageBuilder: (context, state) =>
+                const NoTransitionPage(child: MarketplaceScreen()),
+          ),
+          GoRoute(
+            path: RoutePaths.workers,
+            name: RouteNames.workers,
+            pageBuilder: (context, state) =>
+                const NoTransitionPage(child: WorkersScreen()),
+          ),
+          GoRoute(
+            path: RoutePaths.workerDetails,
+            name: RouteNames.workerDetails,
+            pageBuilder: (context, state) => NoTransitionPage(
+              child: WorkerDetailScreen(
+                workerId: state.pathParameters['id'] ?? '',
+              ),
+            ),
+          ),
+          GoRoute(
+            path: RoutePaths.jobs,
+            name: RouteNames.jobs,
+            pageBuilder: (context, state) =>
+                const NoTransitionPage(child: JobsScreen()),
+          ),
+          GoRoute(
+            path: RoutePaths.postJob,
+            name: RouteNames.postJob,
+            pageBuilder: (context, state) => NoTransitionPage(
+              child: PostJobScreen(
+                editJobId: state.uri.queryParameters['edit'],
+              ),
+            ),
+          ),
+          GoRoute(
+            path: RoutePaths.jobDetails,
+            name: RouteNames.jobDetails,
+            pageBuilder: (context, state) => NoTransitionPage(
+              child: JobDetailScreen(jobId: state.pathParameters['id'] ?? ''),
+            ),
+          ),
+          GoRoute(
+            path: RoutePaths.materials,
+            name: RouteNames.materials,
+            pageBuilder: (context, state) =>
+                const NoTransitionPage(child: MaterialsScreen()),
+          ),
+          GoRoute(
+            path: RoutePaths.postMaterial,
+            name: RouteNames.postMaterial,
+            pageBuilder: (context, state) =>
+                const NoTransitionPage(child: PostMaterialScreen()),
+          ),
+          GoRoute(
+            path: RoutePaths.materialDetails,
+            name: RouteNames.materialDetails,
+            pageBuilder: (context, state) => NoTransitionPage(
+              child: MaterialDetailScreen(
+                materialId: state.pathParameters['id'] ?? '',
+              ),
+            ),
+          ),
+          GoRoute(
+            path: RoutePaths.suppliers,
+            name: RouteNames.suppliers,
+            pageBuilder: (context, state) =>
+                const NoTransitionPage(child: SuppliersScreen()),
+          ),
+          GoRoute(
+            path: RoutePaths.supplierDetails,
+            name: RouteNames.supplierDetails,
+            pageBuilder: (context, state) => NoTransitionPage(
+              child: SupplierDetailScreen(
+                supplierId: state.pathParameters['id'] ?? '',
+              ),
+            ),
+          ),
+          GoRoute(
+            path: RoutePaths.equipment,
+            name: RouteNames.equipment,
+            pageBuilder: (context, state) =>
+                const NoTransitionPage(child: EquipmentScreen()),
+          ),
+          GoRoute(
+            path: RoutePaths.postEquipment,
+            name: RouteNames.postEquipment,
+            pageBuilder: (context, state) =>
+                const NoTransitionPage(child: PostEquipmentScreen()),
+          ),
+          GoRoute(
+            path: RoutePaths.equipmentDetails,
+            name: RouteNames.equipmentDetails,
+            pageBuilder: (context, state) => NoTransitionPage(
+              child: EquipmentDetailScreen(
+                equipmentId: state.pathParameters['id'] ?? '',
+              ),
+            ),
+          ),
+          GoRoute(
+            path: RoutePaths.rentals,
+            name: RouteNames.rentals,
+            pageBuilder: (context, state) =>
+                const NoTransitionPage(child: RentalsScreen()),
+          ),
+          GoRoute(
+            path: RoutePaths.orders,
+            name: RouteNames.orders,
+            pageBuilder: (context, state) =>
+                const NoTransitionPage(child: OrdersScreen()),
+          ),
+          GoRoute(
+            path: RoutePaths.chat,
+            name: RouteNames.chat,
+            pageBuilder: (context, state) =>
+                const NoTransitionPage(child: ChatScreen()),
+          ),
+          GoRoute(
+            path: RoutePaths.profile,
+            name: RouteNames.profile,
+            pageBuilder: (context, state) =>
+                const NoTransitionPage(child: ProfileScreen()),
+          ),
+          GoRoute(
+            path: RoutePaths.howItWorks,
+            name: RouteNames.howItWorks,
+            pageBuilder: (context, state) =>
+                const NoTransitionPage(child: HowItWorksScreen()),
+          ),
+        ],
+      ),
+      GoRoute(
+        path: RoutePaths.login,
+        name: RouteNames.login,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => const LoginScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.register,
+        name: RouteNames.register,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => const RegisterScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.adminAccessDenied,
+        name: RouteNames.adminAccessDenied,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => const AdminAccessDeniedScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.admin,
+        name: RouteNames.admin,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => const AdminDashboardScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.adminSectionPattern,
+        name: RouteNames.adminSection,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) =>
+            AdminDashboardScreen(sectionSlug: state.pathParameters['section']),
+      ),
+    ],
+    errorBuilder: (context, state) => Scaffold(
+      body: ErrorStateView(
+        title: 'Page not found',
+        message: 'We could not find "${state.uri.path}".',
+        actionLabel: 'Back to Home',
+        onAction: () => context.go(RoutePaths.home),
+      ),
+    ),
+  );
+});
