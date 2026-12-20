@@ -80,7 +80,7 @@ Deno.serve(async (req: Request) => {
 
     // OpenRouteService expects [longitude, latitude] ordering
     const orsUrl =
-      "https://api.openrouteservice.org/v2/directions/driving-car/geojson";
+      "https://api.heigit.org/openrouteservice/v2/directions/driving-car/geojson";
     const orsRes = await fetch(orsUrl, {
       method: "POST",
       headers: {
