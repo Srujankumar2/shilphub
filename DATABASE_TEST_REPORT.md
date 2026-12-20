@@ -3,38 +3,45 @@
 **Last Updated:** 2026-12-20  
 **Staging Project:** `https://apmdfqjbyujecrvvyvco.supabase.co` (`shilphub-staging`)  
 **Production Project:** `nrjjzfsuajsxcfmxddor` — **UNTOUCHED**  
-**Staging Config:** `config/env.staging.json` (gitignored; `config/env.json` untouched)  
-**Test Accounts Config:** `config/staging_test_accounts.json` (gitignored; template at `config/staging_test_accounts.example.json`)
 
 ---
 
-## Verified Live Results
+## Latest Live Staging Results (`staging_api_and_concurrency_tests.ps1`)
 
-| # | Test Area | Actual Result | Source | Status |
-| :-: | :--- | :--- | :--- | :---: |
-| 1 | Migrations `001` → `008` applied in staging | All 8 executed successfully (migration `008` fixed `ERROR 42501` on `rentals`) | Staging SQL Editor | **PASS** |
-| 2 | PostGIS `ST_Distance` (Pune → Mumbai) | Returned **`120.14 km`** | Staging SQL Editor | **PASS** |
-| 3 | `rls_results_table.sql` (`T1`–`T9`) | **9/9 PASS** | Staging SQL Editor | **PASS** |
-| 4 | Live Contractor signup/login & dedicated Super Admin provisioning | Verified `profiles`, `user_roles`, and `/admin` access/denial | Live staging web | **PASS** |
-| 5 | Safe column projections (`worker_profiles`, `jobs`, `materials`, `equipment`) & nearby RPCs (`find_nearby_workers`, `find_nearby_jobs`, `find_nearby_materials`) + `get_marketplace_profiles` | All returned **`HTTP 200`** | Live PowerShell Data API | **PASS** |
-| 6 | `staging_api_and_concurrency_tests.ps1` (`6A-0`–`6A-7`) | **8/8 PASS** (`anon` safe read `HTTP 200`; all 7 private column/table checks `HTTP 401/42501`) | Live PowerShell runner | **PASS** |
-| 7 | Private table denials (`anon`, 12/12 tables) & unauthorized `anon` RPC denials (10/10) | All returned **`HTTP 401` (`42501`)** | PowerShell Data API | **PASS** |
-| 8 | Flutter build & automated suite | `dart format`: **PASS** (98 files, 0 changed), `flutter analyze`: **0 issues**, `flutter test`: **33/33 PASS**, `flutter build web --dart-define-from-file=config/env.staging.json`: **PASS (`√ Built build\web`)** | Local CLI | **PASS** |
+**Totals:** **`PASS: 35 | FAIL: 1 | SKIPPED: 3`**
 
----
-
-## Skipped / Pending (Not Claimed Passed)
-
-| ID | Test Scenario | Status | Requirement |
-| :-: | :--- | :---: | :--- |
-| **1–4** | Live HTTP simultaneous orders, low-stock race (`FOR UPDATE`), overlapping rental approvals (`23P01`), duplicate order/rental idempotency | **SKIPPED** | Needs local `config/staging_test_accounts.json` with 4 staging Auth users + `staging_seed_test_fixtures.sql` |
-| **5, 6B, 7, SUSP-1** | Authenticated Data API checks, authenticated private column denials, cross-user isolation, suspended account block | **SKIPPED** | Same local `config/staging_test_accounts.json` prerequisite |
-| **Android** | Native Android build & device smoke test | **SKIPPED** | Android SDK not installed on this machine |
-| **Road Routing** | Live road distance/travel duration API (e.g. OpenRouteService) | **SKIPPED** | Requires external routing provider API key stored server-side in a Supabase Edge Function |
+| Group | IDs | Actual Result | Status |
+| :--- | :--- | :--- | :---: |
+| Anon Safe & Private Columns | `6A-0`–`6A-7` | Safe `materials` `HTTP 200`; all 7 private cols/tables `HTTP 401 (42501)` | **PASS (8/8)** |
+| Auth Data API & Write Blocks | `5-1`–`5-9` | Own profile, safe browse, RPCs `HTTP 200`; direct `orders` insert, `admin_assign_role`, `log_admin_event` blocked | **PASS (9/9)** |
+| Auth Private Column Denials | `6B-1`–`6B-6` | All 6 exact address/coord/geo cols denied `HTTP 403 (42501)` | **PASS (6/6)** |
+| Rental Idempotency & Overlap Race | `4B`, `3` | Duplicate rental same UUID + CEIL pricing; parallel approvals: 1 approved, 1 `Booking conflict` | **PASS (2/2)** |
+| Cross-User Record Isolation | `7-1`, `7-2`, `7-4` | Other profiles, supplier `saved_address`, unrelated rental all returned `0` rows | **PASS (3/3)** |
+| Chat Positive + Negative Isolation | `7-5A`, `7-5B`, `7-5` | Send `HTTP 201`; supplier `1` match, owner `1` match; outsider `0` rows | **PASS (3/3)** |
+| OpenRouteService Edge Function | `RT-1`, `RT-2`, `RT-3` | Unauth `401`; valid Pune route **`5.31 km`, `5 min`, `130 pts`** (`HTTP 200`); invalid coords `400` | **PASS (3/3)** |
+| Account Suspension Enforcement | `SUSP-1` | Suspended user blocked from placing order (`Active authenticated account required`) | **PASS (1/1)** |
+| Material Order Idempotency | `4A` | Fixture material stock depleted to `0.000` from prior manual website test → returned `Insufficient stock` | **FAIL (fixture depleted)** |
+| Material Concurrency & Order Isolation | `1`, `2`, `7-3` | Skipped due to fixture stock `0.000` (re-run `staging_seed_test_fixtures.sql` to reset to `10.000`) | **SKIPPED** |
 
 ---
 
-## Database Changes
+## Previously Verified Checks
 
-- **Zero new migrations required.** All implemented features map directly to existing tables, column grants, RLS policies, and RPCs from migrations `001`–`008`.
-- **Production database (`nrjjzfsuajsxcfmxddor`) was not modified.**
+- Migrations `001`–`008` in `shilphub-staging`: **PASS**
+- PostGIS `ST_Distance` (Pune → Mumbai): **PASS (`120.14 km`)**
+- `rls_results_table.sql` (`T1`–`T9`): **PASS (`9/9`)**
+- Flutter automated suite: `dart format` (`99 files, 0 changed`), `flutter analyze` (**`0 issues`**), `flutter test` (**`37/37 PASS`**), `flutter build web --dart-define-from-file=config/env.staging.json` (**`√ Built build\web`**)
+
+---
+
+## New Versioned Migration Drafted (Not Yet Applied)
+
+- `supabase/migrations/20261220000009_route_rate_limit.sql`: Adds `private.route_rate_limits` and atomic `public.consume_route_rate_limit(p_max_requests, p_window_seconds)` for concurrency-safe per-user rate limiting in `calculate-route`. Apply to **staging first** before redeploying the hardened Edge Function.
+
+---
+
+## Environment Guardrails
+
+- Production (`nrjjzfsuajsxcfmxddor` / `config/env.json`) was **not modified**.
+- Migrations `001`–`008` were **not re-run**.
+- Android SDK is **not installed** on this machine (APK build pending).

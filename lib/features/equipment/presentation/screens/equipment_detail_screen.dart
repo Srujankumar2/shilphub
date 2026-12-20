@@ -13,6 +13,7 @@ import 'package:shilphub/core/widgets/app_button.dart';
 import 'package:shilphub/core/widgets/app_card.dart';
 import 'package:shilphub/core/widgets/app_text_field.dart';
 import 'package:shilphub/core/widgets/error_state_view.dart';
+import 'package:shilphub/core/widgets/location_picker.dart';
 import 'package:shilphub/core/widgets/marketplace_ui.dart';
 import 'package:shilphub/core/widgets/status_badge.dart';
 import 'package:shilphub/models/equipment_model.dart';
@@ -45,92 +46,149 @@ class EquipmentDetailScreen extends ConsumerWidget {
     var startDate = DateTime.now().add(const Duration(days: 2));
     var endDate = DateTime.now().add(const Duration(days: 4));
     var fulfillment = FulfillmentMethod.delivery;
+    double? destLat;
+    double? destLng;
     final addrCtrl = TextEditingController(text: user.location);
     final formKey = GlobalKey<FormState>();
 
-    final confirmed = await showDialog<bool>(
+    // Same safe DialogRoute + route.completed lifecycle pattern as Material Details.
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final route = DialogRoute<bool>(
+      themes: InheritedTheme.capture(from: context, to: navigator.context),
       context: context,
       builder: (dialogCtx) => StatefulBuilder(
         builder: (dialogCtx, setDialogState) => AlertDialog(
           title: Text('Rent ${item.name}'),
           content: SizedBox(
-            width: 440,
-            child: Form(
-              key: formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  OutlinedButton.icon(
-                    icon: const Icon(Icons.calendar_today_outlined, size: 16),
-                    label: Text('Start: ${Formatters.date(startDate)}'),
-                    onPressed: () async {
-                      final picked = await showDatePicker(
-                        context: dialogCtx,
-                        initialDate: startDate,
-                        firstDate: DateTime.now(),
-                        lastDate: DateTime.now().add(const Duration(days: 365)),
-                      );
-                      if (picked != null) {
-                        setDialogState(() {
-                          startDate = picked;
-                          if (!endDate.isAfter(startDate)) {
-                            endDate = startDate.add(const Duration(days: 1));
-                          }
-                        });
-                      }
-                    },
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  OutlinedButton.icon(
-                    icon: const Icon(Icons.event_outlined, size: 16),
-                    label: Text('End: ${Formatters.date(endDate)}'),
-                    onPressed: () async {
-                      final picked = await showDatePicker(
-                        context: dialogCtx,
-                        initialDate: endDate,
-                        firstDate: startDate.add(const Duration(days: 1)),
-                        lastDate: DateTime.now().add(const Duration(days: 366)),
-                      );
-                      if (picked != null) {
-                        setDialogState(() => endDate = picked);
-                      }
-                    },
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  DropdownButtonFormField<FulfillmentMethod>(
-                    initialValue: fulfillment,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Fulfillment Method',
+            width: 460,
+            child: SingleChildScrollView(
+              child: Form(
+                key: formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.calendar_today_outlined, size: 16),
+                      label: Text('Start: ${Formatters.date(startDate)}'),
+                      onPressed: () async {
+                        final picked = await showDatePicker(
+                          context: dialogCtx,
+                          initialDate: startDate,
+                          firstDate: DateTime.now(),
+                          lastDate: DateTime.now().add(
+                            const Duration(days: 365),
+                          ),
+                        );
+                        if (picked != null && dialogCtx.mounted) {
+                          setDialogState(() {
+                            startDate = picked;
+                            if (!endDate.isAfter(startDate)) {
+                              endDate = startDate.add(const Duration(days: 1));
+                            }
+                          });
+                        }
+                      },
                     ),
-                    items: const [
-                      DropdownMenuItem(
-                        value: FulfillmentMethod.delivery,
-                        child: Text('Delivery to Site'),
+                    const SizedBox(height: AppSpacing.xs),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.event_outlined, size: 16),
+                      label: Text('End: ${Formatters.date(endDate)}'),
+                      onPressed: () async {
+                        final picked = await showDatePicker(
+                          context: dialogCtx,
+                          initialDate: endDate,
+                          firstDate: startDate.add(const Duration(days: 1)),
+                          lastDate: DateTime.now().add(
+                            const Duration(days: 366),
+                          ),
+                        );
+                        if (picked != null && dialogCtx.mounted) {
+                          setDialogState(() => endDate = picked);
+                        }
+                      },
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    DropdownButtonFormField<FulfillmentMethod>(
+                      initialValue: fulfillment,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Fulfillment Method',
                       ),
-                      DropdownMenuItem(
-                        value: FulfillmentMethod.pickup,
-                        child: Text('Customer Pickup'),
+                      items: const [
+                        DropdownMenuItem(
+                          value: FulfillmentMethod.delivery,
+                          child: Text('Delivery to Site'),
+                        ),
+                        DropdownMenuItem(
+                          value: FulfillmentMethod.pickup,
+                          child: Text('Customer Pickup'),
+                        ),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) setDialogState(() => fulfillment = v);
+                      },
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    AppTextField(
+                      controller: addrCtrl,
+                      label: fulfillment == FulfillmentMethod.pickup
+                          ? 'Your Starting Address'
+                          : 'Site / Delivery Location',
+                      validator: (v) =>
+                          Validators.requiredField(v, fieldName: 'Location'),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Wrap(
+                      spacing: AppSpacing.xs,
+                      runSpacing: AppSpacing.xs,
+                      children: [
+                        AppButton(
+                          label: 'Select on Map / Saved Address',
+                          variant: AppButtonVariant.outline,
+                          icon: Icons.map_outlined,
+                          compact: true,
+                          onPressed: () async {
+                            final picked = await showLocationPickerDialog(
+                              dialogCtx,
+                              title: fulfillment == FulfillmentMethod.pickup
+                                  ? 'Select Starting Location'
+                                  : 'Select Site Location',
+                              startWithMap: true,
+                            );
+                            if (picked == null || !dialogCtx.mounted) return;
+                            setDialogState(() {
+                              addrCtrl.text = picked.formattedAddress;
+                              if (picked.hasValidCoordinates) {
+                                destLat = picked.latitude;
+                                destLng = picked.longitude;
+                              } else {
+                                destLat = null;
+                                destLng = null;
+                              }
+                            });
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      destLat != null && destLng != null
+                          ? 'Coordinates set (${destLat!.toStringAsFixed(4)}, ${destLng!.toStringAsFixed(4)}) — road route available after booking.'
+                          : 'No map coordinates selected. Select on Map so road distance & route map can be calculated.',
+                      style: Theme.of(dialogCtx).textTheme.bodySmall?.copyWith(
+                        color: destLat != null
+                            ? AppColors.success
+                            : AppColors.textSecondary,
                       ),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) setDialogState(() => fulfillment = v);
-                    },
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  AppTextField(
-                    controller: addrCtrl,
-                    label: 'Site / Pickup Location',
-                    validator: (v) =>
-                        Validators.requiredField(v, fieldName: 'Location'),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    'Billable duration and total are calculated server-side (CEIL rounding) with overlapping-booking protection.',
-                    style: Theme.of(dialogCtx).textTheme.bodySmall,
-                  ),
-                ],
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      'Billable duration and total are calculated server-side (CEIL rounding) with overlapping-booking protection.',
+                      style: Theme.of(dialogCtx).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -152,6 +210,9 @@ class EquipmentDetailScreen extends ConsumerWidget {
       ),
     );
 
+    final confirmed = await navigator.push<bool>(route);
+    await route.completed;
+
     final addrText = addrCtrl.text.trim();
     addrCtrl.dispose();
     if (confirmed != true || !context.mounted) return;
@@ -166,12 +227,17 @@ class EquipmentDetailScreen extends ConsumerWidget {
         endDate: endDate,
         fulfillmentMethod: fulfillment,
         destinationAddress: addrText,
+        destinationLat: destLat,
+        destinationLng: destLng,
       );
+      if (!context.mounted) return;
       ref.invalidate(rentalsProvider);
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Rental requested! View route map from Rentals.'),
+          content: Text(
+            'Rental requested! Open View Map in Rentals for route.',
+          ),
         ),
       );
       context.go(RoutePaths.rentals);
@@ -304,7 +370,7 @@ class EquipmentDetailScreen extends ConsumerWidget {
                                 AppButton(
                                   label: isLive
                                       ? 'Request Rental'
-                                      : 'Request Rental (Backend Pending)',
+                                      : 'Request Rental (Offline Preview)',
                                   variant: AppButtonVariant.accent,
                                   onPressed: () {
                                     if (isLive) {
@@ -314,7 +380,7 @@ class EquipmentDetailScreen extends ConsumerWidget {
                                           .showSnackBar(
                                             const SnackBar(
                                               content: Text(
-                                                'Run with config/env.staging.json to request live rentals.',
+                                                'Connect Supabase via config/env.staging.json to request live rentals.',
                                               ),
                                             ),
                                           );

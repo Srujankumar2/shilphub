@@ -13,6 +13,7 @@ import 'package:shilphub/core/widgets/app_button.dart';
 import 'package:shilphub/core/widgets/app_card.dart';
 import 'package:shilphub/core/widgets/app_text_field.dart';
 import 'package:shilphub/core/widgets/error_state_view.dart';
+import 'package:shilphub/core/widgets/location_picker.dart';
 import 'package:shilphub/core/widgets/marketplace_ui.dart';
 import 'package:shilphub/core/widgets/status_badge.dart';
 import 'package:shilphub/models/material_model.dart';
@@ -43,61 +44,116 @@ class MaterialDetailScreen extends ConsumerWidget {
     final qtyCtrl = TextEditingController(text: '1');
     final addrCtrl = TextEditingController(text: user.location);
     var fulfillment = FulfillmentMethod.delivery;
+    double? destLat;
+    double? destLng;
     final formKey = GlobalKey<FormState>();
 
-    final confirmed = await showDialog<bool>(
+    // Preserve safe DialogRoute + route.completed lifecycle to avoid premature
+    // TextEditingController disposal during dialog exit animation.
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final route = DialogRoute<bool>(
+      themes: InheritedTheme.capture(from: context, to: navigator.context),
       context: context,
       builder: (dialogCtx) => StatefulBuilder(
         builder: (dialogCtx, setDialogState) => AlertDialog(
           title: Text('Order ${item.name}'),
           content: SizedBox(
-            width: 440,
-            child: Form(
-              key: formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AppTextField(
-                    controller: qtyCtrl,
-                    label: 'Quantity (${item.unit}s, max ${item.quantity})',
-                    keyboardType: TextInputType.number,
-                    validator: (v) =>
-                        Validators.positiveNumber(v, fieldName: 'Quantity'),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  DropdownButtonFormField<FulfillmentMethod>(
-                    initialValue: fulfillment,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Fulfillment Method',
+            width: 460,
+            child: SingleChildScrollView(
+              child: Form(
+                key: formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    AppTextField(
+                      controller: qtyCtrl,
+                      label: 'Quantity (${item.unit}s, max ${item.quantity})',
+                      keyboardType: TextInputType.number,
+                      validator: (v) =>
+                          Validators.positiveNumber(v, fieldName: 'Quantity'),
                     ),
-                    items: const [
-                      DropdownMenuItem(
-                        value: FulfillmentMethod.delivery,
-                        child: Text('Delivery'),
+                    const SizedBox(height: AppSpacing.sm),
+                    DropdownButtonFormField<FulfillmentMethod>(
+                      initialValue: fulfillment,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Fulfillment Method',
                       ),
-                      DropdownMenuItem(
-                        value: FulfillmentMethod.pickup,
-                        child: Text('Customer Pickup'),
+                      items: const [
+                        DropdownMenuItem(
+                          value: FulfillmentMethod.delivery,
+                          child: Text('Delivery'),
+                        ),
+                        DropdownMenuItem(
+                          value: FulfillmentMethod.pickup,
+                          child: Text('Customer Pickup'),
+                        ),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) setDialogState(() => fulfillment = v);
+                      },
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    AppTextField(
+                      controller: addrCtrl,
+                      label: fulfillment == FulfillmentMethod.pickup
+                          ? 'Your Starting Address'
+                          : 'Delivery / Site Address',
+                      validator: (v) =>
+                          Validators.requiredField(v, fieldName: 'Address'),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Wrap(
+                      spacing: AppSpacing.xs,
+                      runSpacing: AppSpacing.xs,
+                      children: [
+                        AppButton(
+                          label: 'Select on Map / Saved Address',
+                          variant: AppButtonVariant.outline,
+                          icon: Icons.map_outlined,
+                          compact: true,
+                          onPressed: () async {
+                            final picked = await showLocationPickerDialog(
+                              dialogCtx,
+                              title: fulfillment == FulfillmentMethod.pickup
+                                  ? 'Select Starting Location'
+                                  : 'Select Delivery Location',
+                              startWithMap: true,
+                            );
+                            if (picked == null || !dialogCtx.mounted) return;
+                            setDialogState(() {
+                              addrCtrl.text = picked.formattedAddress;
+                              if (picked.hasValidCoordinates) {
+                                destLat = picked.latitude;
+                                destLng = picked.longitude;
+                              } else {
+                                destLat = null;
+                                destLng = null;
+                              }
+                            });
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      destLat != null && destLng != null
+                          ? 'Coordinates set (${destLat!.toStringAsFixed(4)}, ${destLng!.toStringAsFixed(4)}) — road route available after order.'
+                          : 'No map coordinates selected. Select on Map so road distance & route map can be calculated.',
+                      style: Theme.of(dialogCtx).textTheme.bodySmall?.copyWith(
+                        color: destLat != null
+                            ? AppColors.success
+                            : AppColors.textSecondary,
                       ),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) setDialogState(() => fulfillment = v);
-                    },
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  AppTextField(
-                    controller: addrCtrl,
-                    label: 'Delivery / Site Address',
-                    validator: (v) =>
-                        Validators.requiredField(v, fieldName: 'Address'),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    'Total price is calculated securely on the server with atomic stock reservation.',
-                    style: Theme.of(dialogCtx).textTheme.bodySmall,
-                  ),
-                ],
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      'Total price is calculated securely on the server with atomic stock reservation.',
+                      style: Theme.of(dialogCtx).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -119,6 +175,11 @@ class MaterialDetailScreen extends ConsumerWidget {
       ),
     );
 
+    final confirmed = await navigator.push<bool>(route);
+
+    // Wait until the dialog is fully removed before disposing controllers.
+    await route.completed;
+
     final qtyText = qtyCtrl.text.trim();
     final addrText = addrCtrl.text.trim();
     qtyCtrl.dispose();
@@ -134,13 +195,16 @@ class MaterialDetailScreen extends ConsumerWidget {
         quantity: double.parse(qtyText),
         fulfillmentMethod: fulfillment,
         destinationAddress: addrText,
+        destinationLat: destLat,
+        destinationLng: destLng,
       );
+      if (!context.mounted) return;
       ref.invalidate(ordersProvider);
       ref.invalidate(materialsProvider);
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Order placed! View route map from Orders.'),
+          content: Text('Order placed! Open View Map in Orders for route.'),
         ),
       );
       context.go(RoutePaths.orders);
@@ -278,7 +342,7 @@ class MaterialDetailScreen extends ConsumerWidget {
                                 AppButton(
                                   label: isLive
                                       ? 'Place Order'
-                                      : 'Order (Backend Pending)',
+                                      : 'Order (Offline Preview)',
                                   variant: AppButtonVariant.accent,
                                   onPressed: () {
                                     if (isLive) {
@@ -288,7 +352,7 @@ class MaterialDetailScreen extends ConsumerWidget {
                                           .showSnackBar(
                                             const SnackBar(
                                               content: Text(
-                                                'Run with config/env.staging.json to place live Supabase orders.',
+                                                'Connect Supabase via config/env.staging.json to place live orders.',
                                               ),
                                             ),
                                           );

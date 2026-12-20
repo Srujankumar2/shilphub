@@ -1,4 +1,4 @@
-﻿# ShilpHub â€” Live Staging Data API, Security & Concurrency Test Runner
+# ShilpHub â€” Live Staging Data API, Security & Concurrency Test Runner
 # ============================================================================
 # Reads config/env.staging.json (and optionally config/staging_test_accounts.json)
 # ONLY, and REFUSES to run against the production project (nrjjzfsuajsxcfmxddor).
@@ -496,16 +496,45 @@ if (-not $contractor) {
     $dm = Invoke-Api -Method "POST" -Path "/rest/v1/rpc/get_or_create_direct_conversation" -Token $supplier.Token -Body @{ p_peer_id = $owner.UserId; p_subject = "Isolation Test" }
     if (Is-Success $dm) {
       $dmId = $dm.Body.Trim('"')
-      [void](Invoke-Api -Method "POST" -Path "/rest/v1/messages" -Token $supplier.Token -Body @{ conversation_id = $dmId; sender_id = $supplier.UserId; body = "Confidential staging check" })
-      $msgIso = Invoke-Api -Method "GET" -Path "/rest/v1/messages?conversation_id=eq.$dmId&select=id,body" -Token $cTok
-      $msgCount = if ($msgIso.Status -eq 200) { @(($msgIso.Body | ConvertFrom-Json)).Count } else { -1 }
-      Add-Result "7-5" "Isolation" "Contractor outsider cannot read supplier<->owner DM" $(if ($msgIso.Status -eq 200 -and $msgCount -eq 0) { "PASS" } else { "FAIL" }) "HTTP $($msgIso.Status), rows=$msgCount"
+      $marker = "Confidential staging check $([guid]::NewGuid().ToString().Substring(0,8))"
+      $msgPost = Invoke-Api -Method "POST" -Path "/rest/v1/messages" -Token $supplier.Token -Body @{ conversation_id = $dmId; sender_id = $supplier.UserId; body = $marker }
+      $postOk = Is-Success $msgPost
+      Add-Result "7-5A" "Chat" "Supplier sends message in direct conversation" $(if ($postOk) { "PASS" } else { "FAIL" }) "HTTP $($msgPost.Status) $($msgPost.Body)"
+      if ($postOk) {
+        $supRead = Invoke-Api -Method "GET" -Path "/rest/v1/messages?conversation_id=eq.$dmId&select=id,body" -Token $supplier.Token
+        $supCount = if ($supRead.Status -eq 200) { @($supRead.Body | ConvertFrom-Json | Where-Object { $_.body -eq $marker }).Count } else { -1 }
+        $ownRead = Invoke-Api -Method "GET" -Path "/rest/v1/messages?conversation_id=eq.$dmId&select=id,body" -Token $owner.Token
+        $ownCount = if ($ownRead.Status -eq 200) { @($ownRead.Body | ConvertFrom-Json | Where-Object { $_.body -eq $marker }).Count } else { -1 }
+        Add-Result "7-5B" "Chat" "Both intended participants can read the message" $(if ($supCount -ge 1 -and $ownCount -ge 1) { "PASS" } else { "FAIL" }) "supplier_matches=$supCount, owner_matches=$ownCount"
+
+        $msgIso = Invoke-Api -Method "GET" -Path "/rest/v1/messages?conversation_id=eq.$dmId&select=id,body" -Token $cTok
+        $msgCount = if ($msgIso.Status -eq 200) { @(($msgIso.Body | ConvertFrom-Json)).Count } else { -1 }
+        Add-Result "7-5" "Isolation" "Contractor outsider cannot read supplier<->owner DM" $(if ($msgIso.Status -eq 200 -and $msgCount -eq 0) { "PASS" } else { "FAIL" }) "HTTP $($msgIso.Status), rows=$msgCount"
+      } else {
+        Add-Result "7-5" "Isolation" "Contractor outsider cannot read supplier<->owner DM" "FAIL" "Message creation failed; isolation test not counted as passed."
+      }
     } else {
       Add-Result "7-5" "Isolation" "Create supplier<->owner DM" "FAIL" "HTTP $($dm.Status) $($dm.Body)"
     }
   } else {
     Add-Result "7-5" "Isolation" "Private conversation isolation" "SKIPPED" "Needs supplier+owner accounts or PrivateConversationId."
   }
+
+  # --------------------------------------------------------------------------
+  # 8. OpenRouteService calculate-route Edge Function verification
+  # --------------------------------------------------------------------------
+  Write-Output ""
+  Write-Output "=== 8. calculate-route Edge Function checks ==="
+  $rtNoAuth = Invoke-Api -Method "POST" -Path "/functions/v1/calculate-route" -Body @{ origin_lat = 18.5018; origin_lng = 73.8636; dest_lat = 18.5314; dest_lng = 73.8446 }
+  Add-Result "RT-1" "Routing" "Unauthenticated calculate-route rejected (401)" $(if ($rtNoAuth.Status -eq 401) { "PASS" } else { "FAIL" }) "HTTP $($rtNoAuth.Status)"
+
+  $rtValid = Invoke-Api -Method "POST" -Path "/functions/v1/calculate-route" -Token $cTok -Body @{ origin_lat = 18.5018; origin_lng = 73.8636; dest_lat = 18.5314; dest_lng = 73.8446 }
+  $rtValidObj = if ($rtValid.Status -eq 200) { $rtValid.Body | ConvertFrom-Json } else { $null }
+  $rtValidOk = ($rtValid.Status -eq 200) -and ($null -ne $rtValidObj.road_distance_km) -and ($null -ne $rtValidObj.estimated_duration_minutes) -and (@($rtValidObj.route_geometry).Count -ge 2)
+  Add-Result "RT-2" "Routing" "Valid Pune route returns distance, duration & geometry" $(if ($rtValidOk) { "PASS" } else { "FAIL" }) "HTTP $($rtValid.Status), km=$($rtValidObj.road_distance_km), mins=$($rtValidObj.estimated_duration_minutes), pts=$(if ($rtValidObj) { @($rtValidObj.route_geometry).Count } else { 0 })"
+
+  $rtBad = Invoke-Api -Method "POST" -Path "/functions/v1/calculate-route" -Token $cTok -Body @{ origin_lat = 999; origin_lng = 73.8636; dest_lat = 18.5314; dest_lng = 73.8446 }
+  Add-Result "RT-3" "Routing" "Invalid coordinates rejected (400)" $(if ($rtBad.Status -eq 400) { "PASS" } else { "FAIL" }) "HTTP $($rtBad.Status)"
 
   # Suspended account enforcement
   if ($suspended -and $MaterialId -and $MaterialId -notlike "PASTE_*") {

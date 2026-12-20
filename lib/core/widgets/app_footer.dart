@@ -1,20 +1,31 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
+import 'package:shilphub/core/config/env_config.dart';
 import 'package:shilphub/core/constants/app_constants.dart';
 import 'package:shilphub/core/responsive/responsive_builder.dart';
 import 'package:shilphub/core/routing/route_names.dart';
 import 'package:shilphub/core/theme/app_colors.dart';
 import 'package:shilphub/core/theme/app_spacing.dart';
 import 'package:shilphub/core/widgets/app_logo.dart';
+import 'package:shilphub/providers/app_providers.dart';
 
 /// Shared website footer rendered at the bottom of desktop/web pages.
-class AppFooter extends StatelessWidget {
+class AppFooter extends ConsumerWidget {
   const AppFooter({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final supabase = ref.watch(supabaseStateProvider);
+    final envLabel = EnvConfig.appEnv.toUpperCase();
+    final footerStatus = supabase.isCloudConnected
+        ? '$envLabel · Connected to Supabase'
+        : supabase.isInitialized
+        ? '$envLabel · Supabase Initialized'
+        : 'UI Preview Mode (no backend configured)';
+
     return Container(
       width: double.infinity,
       color: AppColors.primaryNavy,
@@ -87,9 +98,9 @@ class AppFooter extends StatelessWidget {
             const Divider(color: Color(0xFF1E293B)),
             const SizedBox(height: AppSpacing.md),
             Text(
-              '© 2026 ShilpHub · UI Preview Phase (Mock demo data — Supabase integration pending)',
+              '© 2026 ShilpHub · $footerStatus',
               style: theme.textTheme.bodySmall?.copyWith(
-                color: const Color(0xFF64748B),
+                color: const Color(0xFF94A3B8),
               ),
             ),
           ],
