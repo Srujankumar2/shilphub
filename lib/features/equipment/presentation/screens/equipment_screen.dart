@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:shilphub/core/constants/app_constants.dart';
+import 'package:shilphub/core/constants/app_enums.dart';
 import 'package:shilphub/core/responsive/breakpoints.dart';
 import 'package:shilphub/core/responsive/responsive_builder.dart';
 import 'package:shilphub/core/routing/route_names.dart';
@@ -18,6 +19,7 @@ import 'package:shilphub/core/widgets/empty_state_view.dart';
 import 'package:shilphub/core/widgets/marketplace_ui.dart';
 import 'package:shilphub/core/widgets/status_badge.dart';
 import 'package:shilphub/providers/app_providers.dart';
+import 'package:shilphub/providers/auth_provider.dart';
 
 class EquipmentScreen extends ConsumerStatefulWidget {
   const EquipmentScreen({super.key});
@@ -37,6 +39,14 @@ class _EquipmentScreenState extends ConsumerState<EquipmentScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isMobile = Breakpoints.isMobile(context);
+    final isLive = ref.watch(isLiveMarketplaceProvider);
+    final authUser = ref.watch(authenticatedProfileProvider);
+    final canPostEquipment =
+        !isLive ||
+        (authUser != null &&
+            authUser.isActive &&
+            (authUser.hasRole(UserRole.equipmentOwner) ||
+                authUser.isActiveSuperAdmin));
     final equipmentAsync = ref.watch(equipmentListProvider);
     final activeLocation = ref.watch(activeLocationProvider);
 
@@ -64,17 +74,20 @@ class _EquipmentScreenState extends ConsumerState<EquipmentScreen> {
                         ),
                       ],
                     ),
-                    AppButton(
-                      label: 'Post Equipment',
-                      variant: AppButtonVariant.accent,
-                      icon: Icons.add_rounded,
-                      onPressed: () => context.go(RoutePaths.postEquipment),
-                    ),
+                    if (canPostEquipment)
+                      AppButton(
+                        label: 'Post Equipment',
+                        variant: AppButtonVariant.accent,
+                        icon: Icons.add_rounded,
+                        onPressed: () => context.go(RoutePaths.postEquipment),
+                      ),
                   ],
                 ),
                 const SizedBox(height: AppSpacing.md),
-                const DemoDataBanner(),
-                const SizedBox(height: AppSpacing.md),
+                if (!isLive) ...[
+                  const DemoDataBanner(),
+                  const SizedBox(height: AppSpacing.md),
+                ],
                 Wrap(
                   spacing: AppSpacing.sm,
                   runSpacing: AppSpacing.sm,

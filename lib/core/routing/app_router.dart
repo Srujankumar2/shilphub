@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:shilphub/core/constants/app_enums.dart';
 import 'package:shilphub/core/routing/route_names.dart';
 import 'package:shilphub/core/widgets/error_state_view.dart';
 import 'package:shilphub/features/admin/presentation/screens/admin_access_denied_screen.dart';
@@ -65,6 +66,27 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           path != RoutePaths.adminAccessDenied &&
           !ref.read(isAdminAuthorizedProvider)) {
         return RoutePaths.adminAccessDenied;
+      }
+
+      // Enforce live role-based authorization on direct posting routes.
+      final isLive = ref.read(isLiveMarketplaceProvider);
+      if (isLive) {
+        final user = ref.read(authenticatedProfileProvider);
+        final isActive = user != null && user.isActive;
+        final isAdmin = isActive && user.isActiveSuperAdmin;
+
+        if (path == RoutePaths.postMaterial &&
+            !(isAdmin || (isActive && user.hasRole(UserRole.supplier)))) {
+          return RoutePaths.materials;
+        }
+        if (path == RoutePaths.postEquipment &&
+            !(isAdmin || (isActive && user.hasRole(UserRole.equipmentOwner)))) {
+          return RoutePaths.equipment;
+        }
+        if (path == RoutePaths.postJob &&
+            !(isAdmin || (isActive && user.hasRole(UserRole.contractor)))) {
+          return RoutePaths.jobs;
+        }
       }
       return null;
     },

@@ -3,6 +3,10 @@
     "email": "contractor.staging@example.com",
     "password": "CHANGE_ME_STRONG_STAGING_PASSWORD"
   },
+  "worker": {
+    "email": "worker.staging@example.com",
+    "password": "CHANGE_ME_STRONG_STAGING_PASSWORD"
+  },
   "supplier": {
     "email": "supplier.staging@example.com",
     "password": "CHANGE_ME_STRONG_STAGING_PASSWORD"
@@ -13,6 +17,10 @@
   },
   "suspended": {
     "email": "suspended.staging@example.com",
+    "password": "CHANGE_ME_STRONG_STAGING_PASSWORD"
+  },
+  "super_admin": {
+    "email": "admin.staging@example.com",
     "password": "CHANGE_ME_STRONG_STAGING_PASSWORD"
   },
   "fixtures": {

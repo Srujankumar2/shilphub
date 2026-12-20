@@ -151,8 +151,8 @@ class _WorkersScreenState extends ConsumerState<WorkersScreen> {
                 ],
                 const AiFeatureNotice(
                   icon: Icons.handshake_outlined,
-                  title: 'AI Worker–Job Matching',
-                  description: 'Automated matching by trade, location, and availability will connect via the shared backend in Phase 10.',
+                  title: 'AI Worker–Job Matching (Rule-Based)',
+                  description: 'Workers are matched against open jobs using explainable weights for skills, availability, experience, and approximate proximity. Not a trained ML model.',
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Wrap(

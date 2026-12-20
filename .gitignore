@@ -20,6 +20,13 @@ config/env.json
 config/env.staging.json
 config/staging_test_accounts.json
 DATABASE_REVIEW.zip
+
+# Automated E2E artifacts (never commit reports, screenshots, or auth state)
+e2e/node_modules/
+e2e/.auth/
+playwright-report/
+test-results/
+reports/
 *.local
 secrets/
 *.jks

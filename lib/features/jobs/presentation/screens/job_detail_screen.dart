@@ -18,6 +18,7 @@ import 'package:shilphub/core/widgets/status_badge.dart';
 import 'package:shilphub/models/job_model.dart';
 import 'package:shilphub/providers/app_providers.dart';
 import 'package:shilphub/providers/auth_provider.dart';
+import 'package:shilphub/services/explainable_ai_services.dart';
 
 class JobDetailScreen extends ConsumerStatefulWidget {
   const JobDetailScreen({super.key, required this.jobId});
@@ -435,6 +436,8 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
                 ),
                 if (isLive && isOwnerOrAdmin) ...[
                   const SizedBox(height: AppSpacing.lg),
+                  _SuggestedWorkersPanel(job: job),
+                  const SizedBox(height: AppSpacing.lg),
                   _ApplicantsPanel(
                     jobId: job.id,
                     busy: _busy,
@@ -444,6 +447,63 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
                 ],
               ],
             ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _SuggestedWorkersPanel extends ConsumerWidget {
+  const _SuggestedWorkersPanel({required this.job});
+
+  final JobModel job;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final workersAsync = ref.watch(workersProvider);
+
+    return workersAsync.when(
+      loading: () => const SizedBox.shrink(),
+      error: (_, _) => const SizedBox.shrink(),
+      data: (workers) {
+        if (workers.isEmpty) return const SizedBox.shrink();
+        final top = ExplainableRecommendationEngine.rankWorkersForJob(
+          job: job,
+          workers: workers,
+        ).take(3).toList();
+        return AppCard(
+          padding: const EdgeInsets.all(AppSpacing.xl),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Suggested Workers (Rule-Based Score)',
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Explainable ranking by skills, availability, experience, and approximate proximity. Not a trained ML model.',
+                style: theme.textTheme.bodySmall,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              for (final match in top) ...[
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(match.item.fullName),
+                  subtitle: Text(match.reasons.join(' · ')),
+                  trailing: StatusBadge(
+                    label: '${match.score}/100',
+                    tone: match.score >= 70
+                        ? StatusBadgeTone.success
+                        : StatusBadgeTone.info,
+                  ),
+                  onTap: () =>
+                      context.go(RoutePaths.workerDetail(match.item.id)),
+                ),
+              ],
+            ],
           ),
         );
       },

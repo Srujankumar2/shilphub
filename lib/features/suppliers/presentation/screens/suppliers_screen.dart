@@ -31,6 +31,7 @@ class _SuppliersScreenState extends ConsumerState<SuppliersScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isMobile = Breakpoints.isMobile(context);
+    final isLive = ref.watch(isLiveMarketplaceProvider);
     final suppliersAsync = ref.watch(suppliersProvider);
     final activeLocation = ref.watch(activeLocationProvider);
 
@@ -46,12 +47,14 @@ class _SuppliersScreenState extends ConsumerState<SuppliersScreen> {
                   subtitle: 'Discover construction material suppliers and view their catalogs.',
                 ),
                 const SizedBox(height: AppSpacing.md),
-                const DemoDataBanner(),
-                const SizedBox(height: AppSpacing.sm),
+                if (!isLive) ...[
+                  const DemoDataBanner(),
+                  const SizedBox(height: AppSpacing.sm),
+                ],
                 const AiFeatureNotice(
                   icon: Icons.auto_graph_outlined,
-                  title: 'AI Material & Supplier Recommendation',
-                  description: 'Relevant supplier matching based on authorized catalog and location data activates in Phase 10.',
+                  title: 'AI Material & Supplier Recommendation (Rule-Based)',
+                  description: 'Suppliers are ranked using explainable stock, price, approximate distance, and verification signals. Not a trained ML model.',
                 ),
                 const SizedBox(height: AppSpacing.md),
                 SizedBox(

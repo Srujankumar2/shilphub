@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:shilphub/core/constants/app_constants.dart';
+import 'package:shilphub/core/constants/app_enums.dart';
 import 'package:shilphub/core/responsive/breakpoints.dart';
 import 'package:shilphub/core/responsive/responsive_builder.dart';
 import 'package:shilphub/core/routing/route_names.dart';
@@ -17,6 +18,8 @@ import 'package:shilphub/core/widgets/distance_filter_bar.dart';
 import 'package:shilphub/core/widgets/empty_state_view.dart';
 import 'package:shilphub/core/widgets/marketplace_ui.dart';
 import 'package:shilphub/providers/app_providers.dart';
+import 'package:shilphub/providers/auth_provider.dart';
+import 'package:shilphub/services/explainable_ai_services.dart';
 
 class MaterialsScreen extends ConsumerStatefulWidget {
   const MaterialsScreen({super.key});
@@ -35,6 +38,14 @@ class _MaterialsScreenState extends ConsumerState<MaterialsScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isMobile = Breakpoints.isMobile(context);
+    final isLive = ref.watch(isLiveMarketplaceProvider);
+    final authUser = ref.watch(authenticatedProfileProvider);
+    final canPostMaterial =
+        !isLive ||
+        (authUser != null &&
+            authUser.isActive &&
+            (authUser.hasRole(UserRole.supplier) ||
+                authUser.isActiveSuperAdmin));
     final materialsAsync = ref.watch(materialsProvider);
     final activeLocation = ref.watch(activeLocationProvider);
 
@@ -62,21 +73,24 @@ class _MaterialsScreenState extends ConsumerState<MaterialsScreen> {
                         ),
                       ],
                     ),
-                    AppButton(
-                      label: 'Post Material',
-                      variant: AppButtonVariant.accent,
-                      icon: Icons.add_rounded,
-                      onPressed: () => context.go(RoutePaths.postMaterial),
-                    ),
+                    if (canPostMaterial)
+                      AppButton(
+                        label: 'Post Material',
+                        variant: AppButtonVariant.accent,
+                        icon: Icons.add_rounded,
+                        onPressed: () => context.go(RoutePaths.postMaterial),
+                      ),
                   ],
                 ),
                 const SizedBox(height: AppSpacing.md),
-                const DemoDataBanner(),
-                const SizedBox(height: AppSpacing.sm),
+                if (!isLive) ...[
+                  const DemoDataBanner(),
+                  const SizedBox(height: AppSpacing.sm),
+                ],
                 const AiFeatureNotice(
                   icon: Icons.auto_graph_outlined,
-                  title: 'AI Material & Supplier Recommendation',
-                  description: 'Automated material alternatives and supplier suggestions will connect via the shared backend in Phase 10.',
+                  title: 'AI Material & Supplier Recommendation (Rule-Based)',
+                  description: 'Ranks materials using explainable weights: stock (35 pts), price (30 pts), approximate proximity (25 pts), and verification (10 pts). Not a trained ML model.',
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Wrap(
@@ -164,6 +178,16 @@ class _MaterialsScreenState extends ConsumerState<MaterialsScreen> {
                             distOf(b.latitude, b.longitude) ?? double.infinity;
                         return da.compareTo(db);
                       });
+                    } else if (isLive && filtered.length > 1) {
+                      // Apply transparent rule-based ranking when no explicit sort is selected.
+                      final ranked =
+                          ExplainableRecommendationEngine.recommendMaterials(
+                            materials: filtered,
+                            siteLocation: activeLocation,
+                          );
+                      filtered
+                        ..clear()
+                        ..addAll(ranked.map((r) => r.item));
                     }
 
                     if (filtered.isEmpty) {

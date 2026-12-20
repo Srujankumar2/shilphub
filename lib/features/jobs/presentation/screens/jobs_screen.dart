@@ -151,24 +151,15 @@ class _JobsScreenState extends ConsumerState<JobsScreen> {
                               if (v) _showMyApplications = false;
                             }),
                           ),
-                        AppButton(
-                          label: 'Post Job',
-                          variant: AppButtonVariant.accent,
-                          icon: Icons.add_rounded,
-                          onPressed: () {
-                            if (isLive && !isContractor) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Sign in with an active Contractor account to post a job.',
-                                  ),
-                                ),
-                              );
-                              return;
-                            }
-                            context.go(RoutePaths.postJob);
-                          },
-                        ),
+                        if (!isLive ||
+                            isContractor ||
+                            (authProfile?.isActiveSuperAdmin ?? false))
+                          AppButton(
+                            label: 'Post Job',
+                            variant: AppButtonVariant.accent,
+                            icon: Icons.add_rounded,
+                            onPressed: () => context.go(RoutePaths.postJob),
+                          ),
                       ],
                     ),
                   ],
@@ -180,8 +171,8 @@ class _JobsScreenState extends ConsumerState<JobsScreen> {
                 ],
                 const AiFeatureNotice(
                   icon: Icons.handshake_outlined,
-                  title: 'AI Worker–Job Matching',
-                  description: 'Smart worker recommendations for posted jobs will connect via the shared backend in Phase 10.',
+                  title: 'AI Worker–Job Matching (Rule-Based)',
+                  description: 'Ranks workers by explainable weights: skills (45 pts), availability (20 pts), experience (20 pts), and approximate proximity (15 pts). Not a trained ML model.',
                 ),
                 const SizedBox(height: AppSpacing.md),
                 if (_showMyApplications && isLive && isWorker)
