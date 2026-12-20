@@ -15,8 +15,6 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const ORS_ENDPOINT =
   "https://api.heigit.org/openrouteservice/v2/directions/driving-car/geojson";
 const ORS_TIMEOUT_MS = 12_000;
-const RATE_LIMIT_MAX_REQUESTS = 20;
-const RATE_LIMIT_WINDOW_SECONDS = 60;
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -43,21 +41,6 @@ function isValidCoord(lat: unknown, lng: unknown): lat is number {
     lng >= -180 &&
     lng <= 180
   );
-}
-
-// Per-isolate fallback limiter when migration 009 RPC has not been applied yet.
-const fallbackHits = new Map<string, { startMs: number; count: number }>();
-
-function checkFallbackRateLimit(userId: string): boolean {
-  const now = Date.now();
-  const windowMs = RATE_LIMIT_WINDOW_SECONDS * 1000;
-  const entry = fallbackHits.get(userId);
-  if (!entry || now - entry.startMs >= windowMs) {
-    fallbackHits.set(userId, { startMs: now, count: 1 });
-    return true;
-  }
-  entry.count += 1;
-  return entry.count <= RATE_LIMIT_MAX_REQUESTS;
 }
 
 Deno.serve(async (req: Request) => {
@@ -109,24 +92,25 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    // 3. Enforce per-user rate limiting (DB-backed atomic RPC preferred)
-    let allowed = true;
-    const { data: rpcAllowed, error: rlErr } = await supabase.rpc(
+    // 3. Enforce the fixed atomic database rate limit.
+    const { data: allowed, error: rlErr } = await supabase.rpc(
       "consume_route_rate_limit",
-      {
-        p_max_requests: RATE_LIMIT_MAX_REQUESTS,
-        p_window_seconds: RATE_LIMIT_WINDOW_SECONDS,
-      },
     );
-    if (!rlErr && typeof rpcAllowed === "boolean") {
-      allowed = rpcAllowed;
-    } else {
-      allowed = checkFallbackRateLimit(userData.user.id);
+
+    if (rlErr || typeof allowed !== "boolean") {
+      return jsonResponse(
+        {
+          error: "Routing is temporarily unavailable. Please retry.",
+          code: "rate_limit_unavailable",
+        },
+        503,
+      );
     }
+
     if (!allowed) {
       return jsonResponse(
         {
-          error: "Too many routing requests. Please wait a minute and retry.",
+          error: "Too many routing requests. Please wait and retry.",
           code: "rate_limited",
         },
         429,
