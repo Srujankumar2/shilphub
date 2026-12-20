@@ -1,4 +1,4 @@
-# ShilpHub — Live Staging Data API, Security & Concurrency Test Runner
+﻿# ShilpHub â€” Live Staging Data API, Security & Concurrency Test Runner
 # ============================================================================
 # Reads config/env.staging.json (and optionally config/staging_test_accounts.json)
 # ONLY, and REFUSES to run against the production project (nrjjzfsuajsxcfmxddor).
@@ -463,18 +463,18 @@ if (-not $contractor) {
   Write-Output ""
   Write-Output "=== 7. Cross-user record isolation ==="
   $otherProfs = Invoke-Api -Method "GET" -Path "/rest/v1/profiles?id=neq.$cUid&select=id" -Token $cTok
-  $otherProfCount = if ($otherProfs.Status -eq 200) { @($otherProfs.Body | ConvertFrom-Json).Count } else { -1 }
+  $otherProfCount = if ($otherProfs.Status -eq 200) { @(($otherProfs.Body | ConvertFrom-Json)).Count } else { -1 }
   Add-Result "7-1" "Isolation" "Contractor cannot read other users' profiles" $(if ($otherProfs.Status -eq 200 -and $otherProfCount -eq 0) { "PASS" } else { "FAIL" }) "HTTP $($otherProfs.Status), rows=$otherProfCount"
 
   if ($SupplierSavedAddressId) {
     $addrIso = Invoke-Api -Method "GET" -Path "/rest/v1/saved_addresses?id=eq.$SupplierSavedAddressId&select=id,formatted_address" -Token $cTok
-    $addrCount = if ($addrIso.Status -eq 200) { @($addrIso.Body | ConvertFrom-Json).Count } else { -1 }
+    $addrCount = if ($addrIso.Status -eq 200) { @(($addrIso.Body | ConvertFrom-Json)).Count } else { -1 }
     Add-Result "7-2" "Isolation" "Contractor cannot read supplier's saved_address" $(if ($addrIso.Status -eq 200 -and $addrCount -eq 0) { "PASS" } else { "FAIL" }) "HTTP $($addrIso.Status), rows=$addrCount"
   }
 
   if ($owner -and $createdOrderIdForIsolation) {
     $ordIso = Invoke-Api -Method "GET" -Path "/rest/v1/orders?id=eq.$createdOrderIdForIsolation&select=id,total_amount" -Token $owner.Token
-    $ordCount = if ($ordIso.Status -eq 200) { @($ordIso.Body | ConvertFrom-Json).Count } else { -1 }
+    $ordCount = if ($ordIso.Status -eq 200) { @(($ordIso.Body | ConvertFrom-Json)).Count } else { -1 }
     Add-Result "7-3" "Isolation" "Unrelated owner cannot read contractor's order" $(if ($ordIso.Status -eq 200 -and $ordCount -eq 0) { "PASS" } else { "FAIL" }) "HTTP $($ordIso.Status), rows=$ordCount"
   } else {
     Add-Result "7-3" "Isolation" "Unrelated owner cannot read contractor's order" "SKIPPED" "Needs owner account and material fixture."
@@ -482,7 +482,7 @@ if (-not $contractor) {
 
   if ($supplier -and $createdRentalIdForIsolation) {
     $rentIso = Invoke-Api -Method "GET" -Path "/rest/v1/rentals?id=eq.$createdRentalIdForIsolation&select=id,estimated_amount" -Token $supplier.Token
-    $rentCount = if ($rentIso.Status -eq 200) { @($rentIso.Body | ConvertFrom-Json).Count } else { -1 }
+    $rentCount = if ($rentIso.Status -eq 200) { @(($rentIso.Body | ConvertFrom-Json)).Count } else { -1 }
     Add-Result "7-4" "Isolation" "Unrelated supplier cannot read contractor's rental" $(if ($rentIso.Status -eq 200 -and $rentCount -eq 0) { "PASS" } else { "FAIL" }) "HTTP $($rentIso.Status), rows=$rentCount"
   } else {
     Add-Result "7-4" "Isolation" "Unrelated supplier cannot read contractor's rental" "SKIPPED" "Needs supplier account and equipment fixture."
@@ -490,7 +490,7 @@ if (-not $contractor) {
 
   if ($PrivateConversationId) {
     $msgIso = Invoke-Api -Method "GET" -Path "/rest/v1/messages?conversation_id=eq.$PrivateConversationId&select=id,body" -Token $cTok
-    $msgCount = if ($msgIso.Status -eq 200) { @($msgIso.Body | ConvertFrom-Json).Count } else { -1 }
+    $msgCount = if ($msgIso.Status -eq 200) { @(($msgIso.Body | ConvertFrom-Json)).Count } else { -1 }
     Add-Result "7-5" "Isolation" "Outsider cannot read private conversation messages" $(if ($msgIso.Status -eq 200 -and $msgCount -eq 0) { "PASS" } else { "FAIL" }) "HTTP $($msgIso.Status), rows=$msgCount"
   } elseif ($supplier -and $owner) {
     $dm = Invoke-Api -Method "POST" -Path "/rest/v1/rpc/get_or_create_direct_conversation" -Token $supplier.Token -Body @{ p_peer_id = $owner.UserId; p_subject = "Isolation Test" }
@@ -498,7 +498,7 @@ if (-not $contractor) {
       $dmId = $dm.Body.Trim('"')
       [void](Invoke-Api -Method "POST" -Path "/rest/v1/messages" -Token $supplier.Token -Body @{ conversation_id = $dmId; sender_id = $supplier.UserId; body = "Confidential staging check" })
       $msgIso = Invoke-Api -Method "GET" -Path "/rest/v1/messages?conversation_id=eq.$dmId&select=id,body" -Token $cTok
-      $msgCount = if ($msgIso.Status -eq 200) { @($msgIso.Body | ConvertFrom-Json).Count } else { -1 }
+      $msgCount = if ($msgIso.Status -eq 200) { @(($msgIso.Body | ConvertFrom-Json)).Count } else { -1 }
       Add-Result "7-5" "Isolation" "Contractor outsider cannot read supplier<->owner DM" $(if ($msgIso.Status -eq 200 -and $msgCount -eq 0) { "PASS" } else { "FAIL" }) "HTTP $($msgIso.Status), rows=$msgCount"
     } else {
       Add-Result "7-5" "Isolation" "Create supplier<->owner DM" "FAIL" "HTTP $($dm.Status) $($dm.Body)"
