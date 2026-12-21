@@ -29,11 +29,17 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("release") {
+            storeFile = System.getenv("SHILPHUB_KEYSTORE_PATH")?.let { file(it) }
+            storePassword = System.getenv("SHILPHUB_KEYSTORE_PASSWORD")
+            keyAlias = "shilphub"
+            keyPassword = System.getenv("SHILPHUB_KEYSTORE_PASSWORD")
+        }
+    }
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 }
