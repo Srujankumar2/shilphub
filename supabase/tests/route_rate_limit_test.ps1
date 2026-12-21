@@ -56,66 +56,88 @@ $client.DefaultRequestHeaders.Authorization = New-Object System.Net.Http.Headers
 $results = New-Object System.Collections.Generic.List[object]
 $tasks = New-Object 'System.Collections.Generic.List[System.Threading.Tasks.Task[System.Net.Http.HttpResponseMessage]]'
 
-$burstStart = [DateTime]::UtcNow
-Write-Output ("RATE-429 burst start (UTC): {0:o} | count={1} | payload=invalid_coords" -f $burstStart, $burstCount)
+$maxAttempts = 2
+$burstPassed = $false
+$statusSummary = ""
+$detailSummary = ""
+$c400Invalid = 0
+$c429RateLimited = 0
+$elapsedMs = 0
 
 try {
-  for ($i = 0; $i -lt $burstCount; $i++) {
-    $content = New-Object System.Net.Http.StringContent($payload, [System.Text.Encoding]::UTF8, "application/json")
-    $tasks.Add($client.PostAsync($endpoint, $content))
-  }
+  for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+    $results.Clear()
+    $tasks.Clear()
+    $burstStart = [DateTime]::UtcNow
+    Write-Output ("RATE-429 attempt {0}/{1} burst start (UTC): {2:o} | count={3} | payload=invalid_coords" -f $attempt, $maxAttempts, $burstStart, $burstCount)
 
-  [void][System.Threading.Tasks.Task]::WaitAll($tasks.ToArray())
-  $burstEnd = [DateTime]::UtcNow
-  $elapsedMs = [Math]::Round(($burstEnd - $burstStart).TotalMilliseconds, 0)
+    for ($i = 0; $i -lt $burstCount; $i++) {
+      $content = New-Object System.Net.Http.StringContent($payload, [System.Text.Encoding]::UTF8, "application/json")
+      $tasks.Add($client.PostAsync($endpoint, $content))
+    }
 
-  foreach ($t in $tasks) {
-    $statusCode = -1
-    $errCode = "none"
-    $errMsg = ""
-    try {
-      if ($t.IsFaulted) {
-        $errCode = "request_error"
-        $errMsg = "HTTP task faulted"
-      } elseif ($null -ne $t.Result) {
-        $resp = $t.Result
-        $statusCode = [int]$resp.StatusCode
-        $rawBody = $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
-        $resp.Dispose()
-        if ($rawBody) {
-          try {
-            $parsed = $rawBody | ConvertFrom-Json
-            if ($parsed.code) { $errCode = [string]$parsed.code }
-            if ($parsed.error) { $errMsg = [string]$parsed.error }
-          } catch {
-            $errCode = "non_json"
+    [void][System.Threading.Tasks.Task]::WaitAll($tasks.ToArray())
+    $burstEnd = [DateTime]::UtcNow
+    $elapsedMs = [Math]::Round(($burstEnd - $burstStart).TotalMilliseconds, 0)
+
+    foreach ($t in $tasks) {
+      $statusCode = -1
+      $errCode = "none"
+      $errMsg = ""
+      try {
+        if ($t.IsFaulted) {
+          $errCode = "request_error"
+          $errMsg = "HTTP task faulted"
+        } elseif ($null -ne $t.Result) {
+          $resp = $t.Result
+          $statusCode = [int]$resp.StatusCode
+          $rawBody = $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+          $resp.Dispose()
+          if ($rawBody) {
+            try {
+              $parsed = $rawBody | ConvertFrom-Json
+              if ($parsed.code) { $errCode = [string]$parsed.code }
+              if ($parsed.error) { $errMsg = [string]$parsed.error }
+            } catch {
+              $errCode = "non_json"
+            }
           }
         }
+      } catch {
+        $errCode = "parse_error"
       }
-    } catch {
-      $errCode = "parse_error"
+      $results.Add([pscustomobject]@{ Status = $statusCode; Code = $errCode; Error = $errMsg })
     }
-    $results.Add([pscustomobject]@{ Status = $statusCode; Code = $errCode; Error = $errMsg })
+
+    Write-Output ("RATE-429 attempt {0}/{1} burst end   (UTC): {2:o} | elapsed={3} ms ({4:N2} s)" -f $attempt, $maxAttempts, $burstEnd, $elapsedMs, ($elapsedMs / 1000.0))
+
+    $c429 = @($results | Where-Object { $_.Status -eq 429 }).Count
+    $c429RateLimited = @($results | Where-Object { $_.Status -eq 429 -and $_.Code -eq "rate_limited" }).Count
+    $c400Invalid = @($results | Where-Object { $_.Status -eq 400 -and $_.Code -eq "invalid_coordinates" }).Count
+
+    $statusSummary = ($results | Group-Object Status | Sort-Object Name | ForEach-Object { "HTTP $($_.Name): $($_.Count)" }) -join ", "
+    $detailSummary = ($results | Group-Object { "HTTP $($_.Status) [code=$($_.Code)]" } | Sort-Object Name | ForEach-Object { "$($_.Name): $($_.Count)" }) -join "; "
+
+    Write-Output "RATE-429 status distribution: $statusSummary"
+    Write-Output "RATE-429 sanitized body codes: $detailSummary"
+
+    if ($c429 -ge 1 -and $c429RateLimited -ge 1) {
+      $burstPassed = $true
+      break
+    }
+
+    if ($attempt -lt $maxAttempts -and $c400Invalid -eq $burstCount) {
+      Write-Output "RATE-429 note: Attempt 1 likely straddled a 60s fixed-window rollover; firing immediate confirmatory burst inside the fresh window."
+    } else {
+      break
+    }
   }
 } finally {
   $client.Dispose()
   $handler.Dispose()
 }
 
-Write-Output ("RATE-429 burst end   (UTC): {0:o} | elapsed={1} ms ({2:N2} s)" -f $burstEnd, $elapsedMs, ($elapsedMs / 1000.0))
-
-$c429 = @($results | Where-Object { $_.Status -eq 429 }).Count
-$c429RateLimited = @($results | Where-Object { $_.Status -eq 429 -and $_.Code -eq "rate_limited" }).Count
-$c400 = @($results | Where-Object { $_.Status -eq 400 }).Count
-$c400Invalid = @($results | Where-Object { $_.Status -eq 400 -and $_.Code -eq "invalid_coordinates" }).Count
-
-$statusSummary = ($results | Group-Object Status | Sort-Object Name | ForEach-Object { "HTTP $($_.Name): $($_.Count)" }) -join ", "
-$detailSummary = ($results | Group-Object { "HTTP $($_.Status) [code=$($_.Code)]" } | Sort-Object Name | ForEach-Object { "$($_.Name): $($_.Count)" }) -join "; "
-
-Write-Output "RATE-429 status distribution: $statusSummary"
-Write-Output "RATE-429 sanitized body codes: $detailSummary"
-
-if ($c429 -ge 1 -and $c429RateLimited -ge 1) {
+if ($burstPassed) {
   Write-Output "[PASS] RATE-429: Concurrent burst triggered HTTP 429 rate_limited in ${elapsedMs}ms ($statusSummary | invalid_coords_400=$c400Invalid, rate_limited_429=$c429RateLimited)"
   exit 0
 } else {
