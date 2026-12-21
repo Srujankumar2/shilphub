@@ -1,19 +1,8 @@
-# ShilpHub — Unified Automated Verification Suite (STAGING ONLY!)
+# ShilpHub - Unified Automated Verification Suite (STAGING ONLY)
 # ============================================================================
+# Windows PowerShell 5.1 compatible (pure ASCII, npm.cmd/npx.cmd, zero NODE_PATH).
 # Usage:
 #   powershell -ExecutionPolicy Bypass -File scripts/run_all_tests.ps1
-#
-# Runs:
-#   1. Staging-only guardrail check (refuses production project ref)
-#   2. Dependency checks (Flutter, Dart, Chrome, Node/Playwright, Android SDK)
-#   3. flutter analyze
-#   4. flutter test (unit, widget, routes, roles, dialogs, AI engines)
-#   5. flutter build web --dart-define-from-file=config/env.staging.json
-#   6. Live staging API, concurrency, chat, routing & isolation suite
-#   7. Concurrent fixed-window route rate-limit (HTTP 429) check
-#   8. Playwright Chromium E2E suite (if Node.js + Playwright installed)
-#   9. Android integration tests (if Android SDK + device/emulator available)
-#  10. Cleanup & consolidated PASS / FAIL / SKIPPED report
 # ============================================================================
 
 param(
@@ -22,7 +11,7 @@ param(
 )
 
 $ErrorActionPreference = "Continue"
-$env:PATH = "C:\Program Files\Git\cmd;C:\src\flutter\bin;$env:PATH"
+$env:PATH = "C:\Program Files\nodejs;C:\Program Files\Git\cmd;C:\src\flutter\bin;$env:PATH"
 
 $repoRoot = Resolve-Path (Join-Path $PSScriptRoot "..")
 Set-Location $repoRoot
@@ -34,7 +23,7 @@ $hasFailure = $false
 function Record-Step {
   param([string]$Step, [string]$Status, [string]$Detail)
   $summary.Add([pscustomobject]@{ Step = $Step; Status = $Status; Detail = $Detail })
-  Write-Output "[$Status] $Step — $Detail"
+  Write-Output "[$Status] $Step - $Detail"
   if ($Status -eq "FAIL") { $script:hasFailure = $true }
 }
 
@@ -57,6 +46,7 @@ Record-Step "1. Staging Config" "PASS" "Verified staging ref ($($cfg.SUPABASE_UR
 # 2. Check dependencies
 $hasFlutter = [bool](Get-Command flutter -ErrorAction SilentlyContinue)
 $hasNode    = [bool](Get-Command node -ErrorAction SilentlyContinue)
+$hasNpx     = [bool](Get-Command npx.cmd -ErrorAction SilentlyContinue)
 $hasPw      = Test-Path (Join-Path $repoRoot "e2e\node_modules\@playwright\test")
 $androidSdk = $env:ANDROID_HOME
 if (-not $androidSdk) { $androidSdk = $env:ANDROID_SDK_ROOT }
@@ -88,7 +78,7 @@ if ($LASTEXITCODE -eq 0) {
 if ($SkipWebBuild) {
   Record-Step "5. Web Build" "SKIPPED" "Skipped via -SkipWebBuild"
 } else {
-  flutter build web --dart-define-from-file=config/env.staging.json
+  flutter build web --no-web-resources-cdn --dart-define-from-file=config/env.staging.json
   if ($LASTEXITCODE -eq 0) {
     Record-Step "5. Web Build" "PASS" "Built build/web for staging"
   } else {
@@ -103,28 +93,29 @@ if (Test-Path $apiScript) {
   if ($LASTEXITCODE -eq 0) {
     Record-Step "6. Live Supabase Suite" "PASS" "All executed staging API/concurrency checks passed"
   } else {
-    Record-Step "6. Live Supabase Suite" "FAIL" "One or more live staging checks failed (check fixture stock/output above)"
+    Record-Step "6. Live Supabase Suite" "FAIL" "One or more live staging checks failed"
   }
 } else {
   Record-Step "6. Live Supabase Suite" "SKIPPED" "Script missing"
 }
 
-# 7. Concurrent fixed-window route rate-limit HTTP 429 check
-if ($SkipRateLimit) {
-  Record-Step "7. Route Rate-Limit 429" "SKIPPED" "Skipped via -SkipRateLimit"
-} else {
-  $rlScript = Join-Path $repoRoot "supabase\tests\route_rate_limit_test.ps1"
-  & powershell -ExecutionPolicy Bypass -File $rlScript
+# 6b. Live Supabase Storage security & functional suite
+$storageScript = Join-Path $repoRoot "supabase\tests\storage_security_tests.ps1"
+if (Test-Path $storageScript) {
+  & powershell -ExecutionPolicy Bypass -File $storageScript
   if ($LASTEXITCODE -eq 0) {
-    Record-Step "7. Route Rate-Limit 429" "PASS" "Verified (or safely skipped if creds missing)"
+    Record-Step "6b. Storage Security Suite" "PASS" "All positive and negative Storage checks passed"
   } else {
-    Record-Step "7. Route Rate-Limit 429" "FAIL" "HTTP 429 burst check failed"
+    Record-Step "6b. Storage Security Suite" "FAIL" "One or more Storage checks failed"
   }
+} else {
+  Record-Step "6b. Storage Security Suite" "SKIPPED" "Script missing"
 }
 
-# 8. Playwright Chromium E2E tests (starts & cleans up local static server)
-if (-not $hasNode -or -not $hasPw) {
-  Record-Step "8. Playwright Browser E2E" "SKIPPED" "Install Node.js LTS, then run: cd e2e; npm install; npx playwright install chromium"
+# 7. Playwright Chromium E2E tests (runs BEFORE rate-limit burst so contractor
+#    quota is fresh; runs inside e2e/ - zero NODE_PATH required!)
+if (-not $hasNode -or -not $hasNpx -or -not $hasPw) {
+  Record-Step "7. Playwright Browser E2E" "SKIPPED" "Install Node.js LTS, then run: cd e2e; npm.cmd install; npx.cmd playwright install chromium"
 } else {
   $serverProc = $null
   try {
@@ -132,18 +123,32 @@ if (-not $hasNode -or -not $hasPw) {
     $serverProc = Start-Process -FilePath "python" -ArgumentList "-m", "http.server", "8765", "--bind", "127.0.0.1", "--directory", "`"$webDir`"" -PassThru -WindowStyle Hidden
     Start-Sleep -Seconds 2
     Push-Location (Join-Path $repoRoot "e2e")
-    npx playwright test --config ../playwright.config.ts
+    & npx.cmd playwright test --config playwright.config.ts
     $pwExit = $LASTEXITCODE
     Pop-Location
     if ($pwExit -eq 0) {
-      Record-Step "8. Playwright Browser E2E" "PASS" "Desktop/tablet/mobile Chromium checks passed"
+      Record-Step "7. Playwright Browser E2E" "PASS" "Desktop/tablet/mobile browser & live E2E workflow suite passed"
     } else {
-      Record-Step "8. Playwright Browser E2E" "FAIL" "exit code $pwExit (see playwright-report/)"
+      Record-Step "7. Playwright Browser E2E" "FAIL" "exit code $pwExit (see playwright-report/)"
     }
   } finally {
     if ($serverProc -and -not $serverProc.HasExited) {
       Stop-Process -Id $serverProc.Id -Force -ErrorAction SilentlyContinue
     }
+  }
+}
+
+# 8. Concurrent fixed-window route rate-limit HTTP 429 check (runs LAST so it
+#    does not trip the 60s window for earlier live routing tests)
+if ($SkipRateLimit) {
+  Record-Step "8. Route Rate-Limit 429" "SKIPPED" "Skipped via -SkipRateLimit"
+} else {
+  $rlScript = Join-Path $repoRoot "supabase\tests\route_rate_limit_test.ps1"
+  & powershell -ExecutionPolicy Bypass -File $rlScript
+  if ($LASTEXITCODE -eq 0) {
+    Record-Step "8. Route Rate-Limit 429" "PASS" "Concurrent HTTP 429 burst check passed"
+  } else {
+    Record-Step "8. Route Rate-Limit 429" "FAIL" "HTTP 429 burst check failed"
   }
 }
 

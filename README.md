@@ -19,21 +19,26 @@ Cross-platform construction marketplace built with **Flutter**, **Riverpod**, **
 - **8 core marketplace modules:** Workers, Jobs (+ Applications), Materials, Suppliers, Equipment, Rentals, Orders, and Realtime Chat.
 - **17-section Super Admin dashboard:** Protected under `/admin*`, connected to live Supabase queries & audited RPCs with last-active-admin lock.
 - **2 approved AI features (explainable rule-based scoring, NOT trained ML models):**
-  1. **AI Worker–Job Matching** (skills, availability, experience, approx. proximity)
+  1. **AI Worker–Job Matching** (skills, availability, experience, approx. proximity, wage)
   2. **AI Material & Supplier Recommendation** (stock, price, approx. proximity, verification)
 - **Strictly excluded:** AI Assistant / chatbot, Projects module, CCTV, CV safety detection, cost estimation, delay prediction, continuous GPS tracking.
 
 ---
 
+## Marketplace images
+
+Storage: `material-images` and `equipment-images` are public-read by URL, 5 MiB each, JPEG/PNG/WebP only. Authenticated active suppliers and equipment owners respectively manage objects in their own UID folder. Anonymous listing is not granted. App validates header signatures (not full image integrity), uses unique non-overwriting paths and attempts orphan cleanup on failed inserts. Standalone edit screens, avatars and chat attachments are not implemented.
+
 ## Local Setup & Commands
 
 ```powershell
 # 1. Copy environment templates (never commit real keys!)
-copy config\env.staging.example.json config\env.staging.json
+if (!(Test-Path config\env.staging.json)) { Copy-Item config\env.staging.example.json config\env.staging.json }
+# Fill the staging URL and publishable key locally; never use a secret key in Flutter.
 
 # 2. Install packages, format, analyze, test
 flutter pub get
-dart format lib test
+ # Optional formatting: dart format lib test
 flutter analyze
 flutter test
 
@@ -41,7 +46,7 @@ flutter test
 flutter run -d chrome --dart-define-from-file=config/env.staging.json
 
 # 4. Build staging web bundle
-flutter build web --dart-define-from-file=config/env.staging.json
+flutter build web --release --no-web-resources-cdn --dart-define-from-file=config/env.staging.json
 ```
 
 ---
@@ -55,3 +60,9 @@ flutter build web --dart-define-from-file=config/env.staging.json
 - [DATABASE_TEST_REPORT.md](DATABASE_TEST_REPORT.md) — live staging test results
 - [ADMIN_PROVISIONING.md](ADMIN_PROVISIONING.md) — secure manual `super_admin` setup
 - [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) — GitHub, hosting, Edge Functions, Android APK, and production cutover
+
+## Phase 2 verification update (2026-12-21)
+
+Website and Storage development passed reported staging checks: 9 categories passed, 0 failed, 1 skipped (Android SDK absent). Flutter: 54/54; analysis: 0 issues; Storage: 17/17; Playwright: 17 passed, 10 intentional skips; route burst: HTTP 400: 20, HTTP 429: 2. Live database suite passed; latest exact subtest count was not reported. Flutter and Storage were rerun separately after corrections; a clean unified rerun remains pending. See [PHASE_2_WEBSITE_COMPLETION_REPORT.md](PHASE_2_WEBSITE_COMPLETION_REPORT.md).
+
+Production remains untouched during this work. Phase 1 complete; Phase 2 documentation, final regression and GitHub publication pending; Phase 3 native Android; Phase 4 production deployment; Phase 5 beta launch, then stop for approval. No additional features authorized.

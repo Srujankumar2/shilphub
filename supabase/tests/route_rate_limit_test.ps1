@@ -11,6 +11,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+Add-Type -AssemblyName System.Net.Http
+
 $repoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 if (-not $ConfigPath)   { $ConfigPath   = Join-Path $repoRoot "config\env.staging.json" }
 if (-not $AccountsPath) { $AccountsPath = Join-Path $repoRoot "config\staging_test_accounts.json" }
@@ -41,35 +43,82 @@ $loginBody = @{ email = $email; password = $password } | ConvertTo-Json
 $loginRes = Invoke-WebRequest -Uri "$url/auth/v1/token?grant_type=password" -Method POST -Headers @{ apikey = $key; "Content-Type" = "application/json" } -Body $loginBody -UseBasicParsing
 $token = ($loginRes.Content | ConvertFrom-Json).access_token
 
-$startTicks = ([DateTime]::UtcNow.AddMilliseconds(1500)).Ticks
-$jobs = 1..22 | ForEach-Object {
-  Start-Job -ScriptBlock {
-    param($baseUrl, $apiKey, $tok, $ticks)
-    $h = @{ apikey = $apiKey; Authorization = "Bearer $tok"; "Content-Type" = "application/json" }
-    $b = '{"origin_lat":999,"origin_lng":73.86,"dest_lat":18.53,"dest_lng":73.84}'
-    while ([DateTime]::UtcNow.Ticks -lt $ticks) { Start-Sleep -Milliseconds 10 }
+$burstCount = 22
+$endpoint = "$url/functions/v1/calculate-route"
+$payload = '{"origin_lat":999,"origin_lng":73.86,"dest_lat":18.53,"dest_lng":73.84}'
+
+$handler = New-Object System.Net.Http.HttpClientHandler
+$client = New-Object System.Net.Http.HttpClient($handler)
+$client.Timeout = [TimeSpan]::FromSeconds(25)
+$client.DefaultRequestHeaders.Add("apikey", $key)
+$client.DefaultRequestHeaders.Authorization = New-Object System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", $token)
+
+$results = New-Object System.Collections.Generic.List[object]
+$tasks = New-Object 'System.Collections.Generic.List[System.Threading.Tasks.Task[System.Net.Http.HttpResponseMessage]]'
+
+$burstStart = [DateTime]::UtcNow
+Write-Output ("RATE-429 burst start (UTC): {0:o} | count={1} | payload=invalid_coords" -f $burstStart, $burstCount)
+
+try {
+  for ($i = 0; $i -lt $burstCount; $i++) {
+    $content = New-Object System.Net.Http.StringContent($payload, [System.Text.Encoding]::UTF8, "application/json")
+    $tasks.Add($client.PostAsync($endpoint, $content))
+  }
+
+  [void][System.Threading.Tasks.Task]::WaitAll($tasks.ToArray())
+  $burstEnd = [DateTime]::UtcNow
+  $elapsedMs = [Math]::Round(($burstEnd - $burstStart).TotalMilliseconds, 0)
+
+  foreach ($t in $tasks) {
+    $statusCode = -1
+    $errCode = "none"
+    $errMsg = ""
     try {
-      $r = Invoke-WebRequest -Uri "$baseUrl/functions/v1/calculate-route" -Method POST -Headers $h -Body $b -UseBasicParsing -TimeoutSec 20
-      return [int]$r.StatusCode
+      if ($t.IsFaulted) {
+        $errCode = "request_error"
+        $errMsg = "HTTP task faulted"
+      } elseif ($null -ne $t.Result) {
+        $resp = $t.Result
+        $statusCode = [int]$resp.StatusCode
+        $rawBody = $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+        $resp.Dispose()
+        if ($rawBody) {
+          try {
+            $parsed = $rawBody | ConvertFrom-Json
+            if ($parsed.code) { $errCode = [string]$parsed.code }
+            if ($parsed.error) { $errMsg = [string]$parsed.error }
+          } catch {
+            $errCode = "non_json"
+          }
+        }
+      }
     } catch {
-      $resp = $_.Exception.Response
-      if ($null -ne $resp) { return [int]$resp.StatusCode }
-      return -1
+      $errCode = "parse_error"
     }
-  } -ArgumentList $url, $key, $token, $startTicks
+    $results.Add([pscustomobject]@{ Status = $statusCode; Code = $errCode; Error = $errMsg })
+  }
+} finally {
+  $client.Dispose()
+  $handler.Dispose()
 }
 
-$codes = @($jobs | Wait-Job | Receive-Job)
-$jobs | Remove-Job
+Write-Output ("RATE-429 burst end   (UTC): {0:o} | elapsed={1} ms ({2:N2} s)" -f $burstEnd, $elapsedMs, ($elapsedMs / 1000.0))
 
-$c429 = @($codes | Where-Object { $_ -eq 429 }).Count
-$c400 = @($codes | Where-Object { $_ -eq 400 }).Count
-$summary = ($codes | Group-Object | Sort-Object Name | ForEach-Object { "HTTP $($_.Name): $($_.Count)" }) -join ", "
+$c429 = @($results | Where-Object { $_.Status -eq 429 }).Count
+$c429RateLimited = @($results | Where-Object { $_.Status -eq 429 -and $_.Code -eq "rate_limited" }).Count
+$c400 = @($results | Where-Object { $_.Status -eq 400 }).Count
+$c400Invalid = @($results | Where-Object { $_.Status -eq 400 -and $_.Code -eq "invalid_coordinates" }).Count
 
-if ($c429 -ge 1) {
-  Write-Output "[PASS] RATE-429: Concurrent burst triggered HTTP 429 ($summary)"
+$statusSummary = ($results | Group-Object Status | Sort-Object Name | ForEach-Object { "HTTP $($_.Name): $($_.Count)" }) -join ", "
+$detailSummary = ($results | Group-Object { "HTTP $($_.Status) [code=$($_.Code)]" } | Sort-Object Name | ForEach-Object { "$($_.Name): $($_.Count)" }) -join "; "
+
+Write-Output "RATE-429 status distribution: $statusSummary"
+Write-Output "RATE-429 sanitized body codes: $detailSummary"
+
+if ($c429 -ge 1 -and $c429RateLimited -ge 1) {
+  Write-Output "[PASS] RATE-429: Concurrent burst triggered HTTP 429 rate_limited in ${elapsedMs}ms ($statusSummary | invalid_coords_400=$c400Invalid, rate_limited_429=$c429RateLimited)"
   exit 0
 } else {
-  Write-Output "[FAIL] RATE-429: Expected >=1 HTTP 429 under 22-request burst; got ($summary)"
+  Write-Output "[FAIL] RATE-429: Expected >=1 HTTP 429 [code=rate_limited] under $burstCount-request burst; got ($detailSummary)"
   exit 1
 }

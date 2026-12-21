@@ -6,7 +6,7 @@
 
 ---
 
-## Latest Live Staging Results
+## Historical live staging results (superseded by Phase 2 update below)
 
 - **`staging_api_and_concurrency_tests.ps1`:** **`PASS: 40 | FAIL: 0 | SKIPPED: 0`**
 - **`route_rate_limit_test.ps1` (22 parallel requests, 0 external ORS quota used):** **`PASS` (`HTTP 400: 18, HTTP 429: 4`)**
@@ -40,3 +40,9 @@
 - Production (`nrjjzfsuajsxcfmxddor` / `config/env.json`) was **not modified**.
 - Completed migrations `001`–`009` were **not re-run**.
 - Android SDK & Node.js are **not installed** on this machine (recorded as `SKIPPED` in `AUTOMATED_TEST_REPORT.md`).
+
+## Phase 2 verification update (2026-12-21)
+
+Website and Storage development passed reported staging checks: 9 categories passed, 0 failed, 1 skipped (Android SDK absent). Flutter: 54/54; analysis: 0 issues; Storage: 17/17; Playwright: 17 passed, 10 intentional skips; route burst: HTTP 400: 20, HTTP 429: 2. Live database suite passed; latest exact subtest count was not reported. Flutter and Storage were rerun separately after corrections; a clean unified rerun remains pending. See [PHASE_2_WEBSITE_COMPLETION_REPORT.md](PHASE_2_WEBSITE_COMPLETION_REPORT.md).
+
+Production remains untouched during this work. Phase 1 complete; Phase 2 documentation, final regression and GitHub publication pending; Phase 3 native Android; Phase 4 production deployment; Phase 5 beta launch, then stop for approval. No additional features authorized.

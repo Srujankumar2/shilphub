@@ -12,11 +12,11 @@
 ### Deploy `build/web`
 - **Production build (only after explicit sign-off):**
   ```powershell
-  flutter build web --dart-define-from-file=config/env.json
+  flutter build web --release --no-web-resources-cdn --dart-define-from-file=config/env.json
   ```
 - **Staging build:**
   ```powershell
-  flutter build web --dart-define-from-file=config/env.staging.json
+  flutter build web --release --no-web-resources-cdn --dart-define-from-file=config/env.staging.json
   ```
 - Upload the generated `build/web` directory to Cloudflare Pages or Vercel.
 
@@ -53,7 +53,7 @@ ShilpHub uses the **`supabase/functions/calculate-route`** Edge Function so your
    git config user.name "<Your Name>"
    git config user.email "<your-email@example.com>"
    ```
-3. Push your local commit:
+3. For a new repository only, configure origin if absent. For the existing repository verify origin, branch and remote history before pushing an audited commit; never force push. Example for a new repository:
    ```powershell
    git remote add origin https://github.com/<your-username>/shilphub.git
    git branch -M main
@@ -98,10 +98,18 @@ flutter build apk --release --dart-define-from-file=config/env.json
 
 ## 5. Production Cutover Checklist (Do Not Execute Until Approved)
 
-1. Complete the remaining staging concurrency/isolation suite (`config/staging_test_accounts.json` + `supabase/tests/staging_api_and_concurrency_tests.ps1`).
+1. Re-run the complete staging regression suite (`config/staging_test_accounts.json` + `supabase/tests/staging_api_and_concurrency_tests.ps1`).
 2. Back up production Supabase (`nrjjzfsuajsxcfmxddor`).
-3. Apply migrations **`001`–`008`** in strict order on production SQL Editor and run `DATABASE_REVIEW/verify_migrations.sql`.
+3. Inspect production schema and migration history, rehearse on a fresh database, reconcile manually applied staging migrations, and apply only verified pending migrations from `001`–`011` and run `DATABASE_REVIEW/verify_migrations.sql`.
 4. Provision your production `super_admin` account manually following [ADMIN_PROVISIONING.md](ADMIN_PROVISIONING.md).
 5. Deploy `calculate-route` Edge Function with your production `OPENROUTESERVICE_API_KEY`.
 6. Update Supabase Auth **Site URL** and **Redirect URLs** for your live web domain.
 7. Build and deploy `build/web` (`config/env.json`).
+
+Before production builds, verify `APP_ENV=production` and correct project reference. Review hosting limits and OpenStreetMap tile usage policy. Native signing and testing are Phase 3; production cutover is Phase 4.
+
+## Phase 2 verification update (2026-12-21)
+
+Website and Storage development passed reported staging checks: 9 categories passed, 0 failed, 1 skipped (Android SDK absent). Flutter: 54/54; analysis: 0 issues; Storage: 17/17; Playwright: 17 passed, 10 intentional skips; route burst: HTTP 400: 20, HTTP 429: 2. Live database suite passed; latest exact subtest count was not reported. Flutter and Storage were rerun separately after corrections; a clean unified rerun remains pending. See [PHASE_2_WEBSITE_COMPLETION_REPORT.md](PHASE_2_WEBSITE_COMPLETION_REPORT.md).
+
+Production remains untouched during this work. Phase 1 complete; Phase 2 documentation, final regression and GitHub publication pending; Phase 3 native Android; Phase 4 production deployment; Phase 5 beta launch, then stop for approval. No additional features authorized.

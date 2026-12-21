@@ -14,9 +14,11 @@ import 'package:shilphub/core/widgets/app_button.dart';
 import 'package:shilphub/core/widgets/app_card.dart';
 import 'package:shilphub/core/widgets/app_text_field.dart';
 import 'package:shilphub/core/widgets/location_picker.dart';
+import 'package:shilphub/core/widgets/marketplace_image_picker.dart';
 import 'package:shilphub/core/widgets/marketplace_ui.dart';
 import 'package:shilphub/models/equipment_model.dart';
 import 'package:shilphub/providers/app_providers.dart';
+import 'package:shilphub/services/marketplace_storage_service.dart';
 
 /// Shared validated Post Equipment form with full yard location capture.
 /// Uses `rental_price` and `price_unit` consistently matching the DB schema.
@@ -44,6 +46,9 @@ class _PostEquipmentScreenState extends ConsumerState<PostEquipmentScreen> {
   PriceUnit _priceUnit = PriceUnit.daily;
   bool _loadingGps = false;
   bool _submitting = false;
+  bool _uploadingImage = false;
+  ValidatedImageFile? _selectedImage;
+  String? _imageError;
   String? _statusMessage;
   bool _isError = false;
 
@@ -108,6 +113,7 @@ class _PostEquipmentScreenState extends ConsumerState<PostEquipmentScreen> {
   }
 
   Future<void> _submit() async {
+    if (_submitting) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
     final latText = _latController.text.trim();
@@ -147,32 +153,47 @@ class _PostEquipmentScreenState extends ConsumerState<PostEquipmentScreen> {
       _cityController.text.trim(),
     ].where((p) => p.isNotEmpty).join(', ');
 
-    final draft = EquipmentModel(
-      id: 'draft',
-      ownerId: profile.id,
-      ownerName: profile.fullName,
-      ownerPhone: profile.phoneNumber,
-      name: _nameController.text.trim(),
-      category: _category,
-      description: _descriptionController.text.trim(),
-      rentalPrice: double.parse(_priceController.text.trim()),
-      priceUnit: _priceUnit,
-      isAvailable: true,
-      location: publicCityArea.isNotEmpty
-          ? publicCityArea
-          : _yardAddressController.text.trim(),
-      yardAddress: fullYard,
-      latitude: lat,
-      longitude: lng,
-    );
-
     setState(() {
       _submitting = true;
+      _uploadingImage = isLive && _selectedImage != null;
+      _imageError = null;
       _statusMessage = null;
       _isError = false;
     });
 
+    final storage = ref.read(marketplaceStorageServiceProvider);
+    StorageUploadResult? uploaded;
+
     try {
+      if (isLive && _selectedImage != null) {
+        uploaded = await storage.uploadMarketplaceImage(
+          bucket: MarketplaceStorageService.equipmentImagesBucket,
+          image: _selectedImage!,
+        );
+        if (!mounted) return;
+        setState(() => _uploadingImage = false);
+      }
+
+      final draft = EquipmentModel(
+        id: 'draft',
+        ownerId: profile.id,
+        ownerName: profile.fullName,
+        ownerPhone: profile.phoneNumber,
+        name: _nameController.text.trim(),
+        category: _category,
+        description: _descriptionController.text.trim(),
+        rentalPrice: double.parse(_priceController.text.trim()),
+        priceUnit: _priceUnit,
+        isAvailable: true,
+        location: publicCityArea.isNotEmpty
+            ? publicCityArea
+            : _yardAddressController.text.trim(),
+        yardAddress: fullYard,
+        imageUrl: uploaded?.publicUrl,
+        latitude: lat,
+        longitude: lng,
+      );
+
       await ref.read(equipmentRepositoryProvider).createEquipment(draft);
       if (!mounted) return;
       ref.invalidate(equipmentListProvider);
@@ -184,21 +205,43 @@ class _PostEquipmentScreenState extends ConsumerState<PostEquipmentScreen> {
       if (!mounted) return;
       setState(() {
         _submitting = false;
+        _uploadingImage = false;
         _statusMessage = 'Form validation passed. ${e.message}';
         _isError = false;
       });
     } on AppException catch (e) {
+      String? cleanupNote;
+      if (uploaded != null) {
+        cleanupNote = await storage.tryDeleteOwnObject(
+          bucket: uploaded.bucket,
+          objectPath: uploaded.objectPath,
+        );
+      }
       if (!mounted) return;
       setState(() {
         _submitting = false;
-        _statusMessage = e.message;
+        _uploadingImage = false;
+        _statusMessage = cleanupNote == null
+            ? e.message
+            : '${e.message} (Uploaded image cleanup failed: $cleanupNote)';
         _isError = true;
       });
     } catch (e) {
+      String? cleanupNote;
+      if (uploaded != null) {
+        cleanupNote = await storage.tryDeleteOwnObject(
+          bucket: uploaded.bucket,
+          objectPath: uploaded.objectPath,
+        );
+      }
       if (!mounted) return;
       setState(() {
         _submitting = false;
-        _statusMessage = isLive ? 'Failed to post equipment: $e' : '$e';
+        _uploadingImage = false;
+        final baseMsg = isLive ? 'Failed to post equipment: $e' : '$e';
+        _statusMessage = cleanupNote == null
+            ? baseMsg
+            : '$baseMsg (Uploaded image cleanup failed: $cleanupNote)';
         _isError = true;
       });
     }
@@ -402,6 +445,23 @@ class _PostEquipmentScreenState extends ConsumerState<PostEquipmentScreen> {
                       maxLines: 3,
                       validator: (v) =>
                           Validators.requiredField(v, fieldName: 'Description'),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    MarketplaceImagePicker(
+                      label: 'Equipment Image',
+                      selectedImage: _selectedImage,
+                      isUploading: _uploadingImage,
+                      errorMessage: _imageError,
+                      onImageSelected: (img) => setState(() {
+                        _selectedImage = img;
+                        _imageError = null;
+                      }),
+                      onImageRemoved: () => setState(() {
+                        _selectedImage = null;
+                        _imageError = null;
+                      }),
+                      onValidationError: (msg) =>
+                          setState(() => _imageError = msg),
                     ),
                     if (_statusMessage != null) ...[
                       const SizedBox(height: AppSpacing.md),

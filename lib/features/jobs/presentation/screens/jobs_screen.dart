@@ -23,6 +23,7 @@ import 'package:shilphub/models/job_model.dart';
 import 'package:shilphub/models/saved_address_model.dart';
 import 'package:shilphub/providers/app_providers.dart';
 import 'package:shilphub/providers/auth_provider.dart';
+import 'package:shilphub/services/explainable_ai_services.dart';
 
 class JobsScreen extends ConsumerStatefulWidget {
   const JobsScreen({super.key});
@@ -172,9 +173,13 @@ class _JobsScreenState extends ConsumerState<JobsScreen> {
                 const AiFeatureNotice(
                   icon: Icons.handshake_outlined,
                   title: 'AI Worker–Job Matching (Rule-Based)',
-                  description: 'Ranks workers by explainable weights: skills (45 pts), availability (20 pts), experience (20 pts), and approximate proximity (15 pts). Not a trained ML model.',
+                  description: 'Ranks workers and open jobs by explainable weights: skills (40 pts), availability (15 pts), experience (15 pts), approximate proximity (15 pts), and wage alignment (15 pts). Not a trained ML model.',
                 ),
                 const SizedBox(height: AppSpacing.md),
+                if (isWorker && !_showMyApplications && !_myJobsOnly) ...[
+                  _RecommendedJobsPanel(jobsAsync: jobsAsync),
+                  const SizedBox(height: AppSpacing.md),
+                ],
                 if (_showMyApplications && isLive && isWorker)
                   _buildMyApplications(context)
                 else ...[
@@ -533,6 +538,147 @@ class _JobsScreenState extends ConsumerState<JobsScreen> {
             ),
           ),
       ],
+    );
+  }
+}
+
+class _RecommendedJobsPanel extends ConsumerWidget {
+  const _RecommendedJobsPanel({required this.jobsAsync});
+
+  final AsyncValue<List<JobModel>> jobsAsync;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final workerAsync = ref.watch(myWorkerProfileProvider);
+
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.auto_awesome_outlined,
+                size: 20,
+                color: AppColors.info,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Recommended Jobs for You (Rule-Based Score)',
+                  style: theme.textTheme.titleMedium,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Ranked using your worker profile against open jobs by skills, availability, experience, proximity, and wage alignment. Not a trained ML model.',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          workerAsync.when(
+            loading: () => const LoadingSkeleton(height: 90),
+            error: (e, _) => ErrorStateView(
+              title: 'Could not load your worker profile',
+              message: '$e',
+              actionLabel: 'Retry',
+              onAction: () => ref.invalidate(myWorkerProfileProvider),
+            ),
+            data: (worker) {
+              if (worker == null) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Complete your Worker Profile (skills, location, and expected wage) to receive personalized job recommendations.',
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    AppButton(
+                      label: 'Set Up Worker Profile',
+                      variant: AppButtonVariant.outline,
+                      compact: true,
+                      onPressed: () => context.go(RoutePaths.workers),
+                    ),
+                  ],
+                );
+              }
+
+              return jobsAsync.when(
+                loading: () => const LoadingSkeleton(height: 100),
+                error: (e, _) => ErrorStateView(
+                  title: 'Could not load job recommendations',
+                  message: '$e',
+                  actionLabel: 'Retry',
+                  onAction: () => ref.invalidate(jobsProvider),
+                ),
+                data: (jobs) {
+                  final openJobs = jobs
+                      .where((j) => j.status == JobStatus.open && !j.isArchived)
+                      .toList();
+                  if (openJobs.isEmpty) {
+                    return Text(
+                      'No open jobs are available to recommend right now.',
+                      style: theme.textTheme.bodyMedium,
+                    );
+                  }
+
+                  final top = ExplainableRecommendationEngine.rankJobsForWorker(
+                    worker: worker,
+                    jobs: openJobs,
+                  ).take(3).toList();
+
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final match in top) ...[
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  match.item.title,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              if (match.item.contractorVerified) ...[
+                                const SizedBox(width: 4),
+                                const Icon(
+                                  Icons.verified_rounded,
+                                  size: 14,
+                                  color: AppColors.success,
+                                ),
+                              ],
+                            ],
+                          ),
+                          subtitle: Text(
+                            '${Formatters.currency(match.item.salary)}/${match.item.salaryUnit} · ${match.item.location}\n${match.reasons.join(' · ')}',
+                          ),
+                          isThreeLine: true,
+                          trailing: StatusBadge(
+                            label: '${match.score}/100',
+                            tone: match.score >= 70
+                                ? StatusBadgeTone.success
+                                : match.score >= 45
+                                ? StatusBadgeTone.info
+                                : StatusBadgeTone.neutral,
+                          ),
+                          onTap: () =>
+                              context.go(RoutePaths.jobDetail(match.item.id)),
+                        ),
+                      ],
+                    ],
+                  );
+                },
+              );
+            },
+          ),
+        ],
+      ),
     );
   }
 }

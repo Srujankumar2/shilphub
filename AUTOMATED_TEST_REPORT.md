@@ -7,7 +7,7 @@
 
 ---
 
-## Consolidated Results
+## Historical results (superseded by Phase 2 update below)
 
 | Layer | Suite / Check | Actual Result | Status |
 | :--- | :--- | :--- | :---: |
@@ -15,7 +15,7 @@
 | Formatting | `dart format lib test` | `100 files` formatted cleanly | **PASS** |
 | Static Analysis | `flutter analyze` | **`No issues found!`** | **PASS** |
 | Flutter Tests | `flutter test` | **`41/41 All tests passed!`** *(incl. 4 new role-based button/route guard tests)* | **PASS** |
-| Web Build | `flutter build web --dart-define-from-file=config/env.staging.json` | **`√ Built build\web`** | **PASS** |
+| Web Build | `flutter build web --release --no-web-resources-cdn --dart-define-from-file=config/env.staging.json` | **`√ Built build\web`** | **PASS** |
 | Live Supabase API & Concurrency | `staging_api_and_concurrency_tests.ps1` | **`40/40 PASS`**, `0 FAIL`, `0 SKIPPED` | **PASS** |
 | Route Rate Limiter | `route_rate_limit_test.ps1` (22 parallel reqs, 0 external ORS quota used) | **`HTTP 400: 18, HTTP 429: 4`** | **PASS** |
 | Playwright Chromium E2E | `e2e/shilphub.spec.ts` (`desktop`, `tablet`, `mobile`) | Config & tests ready; **Node.js not installed on this machine** | **SKIPPED** |
@@ -42,7 +42,7 @@ Excluded via `.gitignore`: `config/env.json`, `config/env.staging.json`, `config
 
 ---
 
-## One-Time Setup for Currently Skipped Suites
+## Historical setup instructions (Node.js and Playwright now installed)
 
 1. **Playwright (Chromium E2E):** Install **Node.js LTS**, then run:
    ```powershell
@@ -52,3 +52,9 @@ Excluded via `.gitignore`: `config/env.json`, `config/env.staging.json`, `config
    ```
    Then re-run `powershell -ExecutionPolicy Bypass -File scripts/run_all_tests.ps1`.
 2. **Android SDK:** Install **Android Studio**, run `flutter doctor --android-licenses`, connect a device or emulator, and run `flutter build apk --release --dart-define-from-file=config/env.staging.json`.
+
+## Phase 2 verification update (2026-12-21)
+
+Website and Storage development passed reported staging checks: 9 categories passed, 0 failed, 1 skipped (Android SDK absent). Flutter: 54/54; analysis: 0 issues; Storage: 17/17; Playwright: 17 passed, 10 intentional skips; route burst: HTTP 400: 20, HTTP 429: 2. Live database suite passed; latest exact subtest count was not reported. Flutter and Storage were rerun separately after corrections; a clean unified rerun remains pending. See [PHASE_2_WEBSITE_COMPLETION_REPORT.md](PHASE_2_WEBSITE_COMPLETION_REPORT.md).
+
+Production remains untouched during this work. Phase 1 complete; Phase 2 documentation, final regression and GitHub publication pending; Phase 3 native Android; Phase 4 production deployment; Phase 5 beta launch, then stop for approval. No additional features authorized.

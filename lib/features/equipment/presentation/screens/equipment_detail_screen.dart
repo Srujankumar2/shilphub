@@ -293,6 +293,7 @@ class EquipmentDetailScreen extends ConsumerWidget {
                         icon: Icons.precision_manufacturing_outlined,
                         label: item.category,
                         height: 180,
+                        imageUrl: item.imageUrl,
                       ),
                       Padding(
                         padding: const EdgeInsets.all(AppSpacing.xl),

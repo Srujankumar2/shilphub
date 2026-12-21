@@ -26,6 +26,7 @@ import 'package:shilphub/repositories/supabase/supabase_rental_repository.dart';
 import 'package:shilphub/repositories/supabase/supabase_supplier_repository.dart';
 import 'package:shilphub/repositories/supabase/supabase_worker_repository.dart';
 import 'package:shilphub/services/location_service.dart';
+import 'package:shilphub/services/marketplace_storage_service.dart';
 import 'package:shilphub/services/supabase_routing_service.dart';
 import 'package:shilphub/services/supabase_service.dart';
 
@@ -93,6 +94,13 @@ final routingServiceProvider = Provider<RoutingService>((ref) {
   final client = ref.watch(supabaseClientProvider);
   if (client != null) return SupabaseRoutingService(client);
   return const UnconfiguredRoutingService();
+});
+
+final marketplaceStorageServiceProvider = Provider<MarketplaceStorageService>((
+  ref,
+) {
+  final client = ref.watch(supabaseClientProvider);
+  return MarketplaceStorageService(client);
 });
 
 final savedAddressesProvider = Provider<List<SavedAddressModel>>(

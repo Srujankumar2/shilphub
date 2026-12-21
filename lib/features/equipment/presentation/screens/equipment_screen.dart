@@ -204,6 +204,7 @@ class _EquipmentScreenState extends ConsumerState<EquipmentScreen> {
                                   icon: Icons.precision_manufacturing_outlined,
                                   label: item.category,
                                   height: 112,
+                                  imageUrl: item.imageUrl,
                                 ),
                                 Padding(
                                   padding: const EdgeInsets.all(AppSpacing.md),

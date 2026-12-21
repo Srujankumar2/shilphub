@@ -164,15 +164,26 @@ class ConstructionVisual extends StatelessWidget {
     this.label,
     this.height = 132,
     this.accentColor = AppColors.constructionYellow,
+    this.imageUrl,
   });
 
   final IconData icon;
   final String? label;
   final double height;
   final Color accentColor;
+  final String? imageUrl;
 
-  @override
-  Widget build(BuildContext context) {
+  bool get _hasValidImageUrl {
+    final trimmed = imageUrl?.trim();
+    if (trimmed == null || trimmed.isEmpty) return false;
+    final uri = Uri.tryParse(trimmed);
+    return uri != null &&
+        uri.hasScheme &&
+        (uri.scheme == 'https' || uri.scheme == 'http') &&
+        uri.host.isNotEmpty;
+  }
+
+  Widget _buildPlaceholder() {
     return Container(
       height: height,
       width: double.infinity,
@@ -226,6 +237,34 @@ class ConstructionVisual extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_hasValidImageUrl) {
+      return _buildPlaceholder();
+    }
+
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(
+        top: Radius.circular(AppSpacing.radiusMd),
+      ),
+      child: SizedBox(
+        height: height,
+        width: double.infinity,
+        child: Image.network(
+          imageUrl!.trim(),
+          height: height,
+          width: double.infinity,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => _buildPlaceholder(),
+          loadingBuilder: (context, child, loadingProgress) {
+            if (loadingProgress == null) return child;
+            return _buildPlaceholder();
+          },
+        ),
       ),
     );
   }

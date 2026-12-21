@@ -21,6 +21,7 @@ import 'package:shilphub/models/saved_address_model.dart';
 import 'package:shilphub/providers/app_providers.dart';
 import 'package:shilphub/providers/auth_provider.dart';
 import 'package:shilphub/repositories/supabase/supabase_order_repository.dart';
+import 'package:shilphub/services/explainable_ai_services.dart';
 
 class MaterialDetailScreen extends ConsumerWidget {
   const MaterialDetailScreen({super.key, required this.materialId});
@@ -260,6 +261,7 @@ class MaterialDetailScreen extends ConsumerWidget {
                         icon: Icons.inventory_2_outlined,
                         label: item.category,
                         height: 180,
+                        imageUrl: item.imageUrl,
                       ),
                       Padding(
                         padding: const EdgeInsets.all(AppSpacing.xl),
@@ -373,11 +375,130 @@ class MaterialDetailScreen extends ConsumerWidget {
                     ],
                   ),
                 ),
+                const SizedBox(height: AppSpacing.lg),
+                _MaterialAlternativesPanel(
+                  target: item,
+                  catalog: materials,
+                  siteLocation: ref.watch(activeLocationProvider),
+                ),
               ],
             ),
           ),
         );
       },
+    );
+  }
+}
+
+class _MaterialAlternativesPanel extends StatelessWidget {
+  const _MaterialAlternativesPanel({
+    required this.target,
+    required this.catalog,
+    required this.siteLocation,
+  });
+
+  final MaterialModel target;
+  final List<MaterialModel> catalog;
+  final SavedAddressModel? siteLocation;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final rawAlts = ExplainableRecommendationEngine.suggestMaterialAlternatives(
+      target: target,
+      catalog: catalog,
+      minQuantity: 1,
+      siteLocation: siteLocation,
+      limit: 5,
+    );
+
+    final seenIds = <String>{target.id};
+    final alternatives = <RankedMatch<MaterialModel>>[];
+    for (final alt in rawAlts) {
+      if (seenIds.add(alt.item.id)) {
+        alternatives.add(alt);
+      }
+    }
+
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpacing.xl),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.auto_graph_outlined,
+                size: 20,
+                color: AppColors.info,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Alternative Materials & Suppliers (Rule-Based)',
+                  style: theme.textTheme.titleMedium,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            target.quantity <= 0
+                ? 'This material is currently out of stock. Consider these in-stock alternatives in ${target.category} (distinct suppliers prioritized).'
+                : 'In-stock alternatives in ${target.category} ranked by stock, price, approximate proximity, and supplier verification. Not a trained ML model.',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          if (alternatives.isEmpty)
+            Text(
+              'No other in-stock alternatives are currently listed in this category.',
+              style: theme.textTheme.bodyMedium,
+            )
+          else
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final match in alternatives) ...[
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            '${match.item.name} · ${Formatters.currency(match.item.price)}/${match.item.unit}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (match.item.supplierVerified) ...[
+                          const SizedBox(width: 4),
+                          const Icon(
+                            Icons.verified_rounded,
+                            size: 14,
+                            color: AppColors.success,
+                          ),
+                        ],
+                      ],
+                    ),
+                    subtitle: Text(
+                      '${match.item.supplierName}${match.item.supplierId == target.supplierId ? ' (same supplier)' : ''} · ${match.item.location} · ${match.item.quantity} ${match.item.unit} available\n${match.reasons.join(' · ')}',
+                    ),
+                    isThreeLine: true,
+                    trailing: StatusBadge(
+                      label: '${match.score}/100',
+                      tone: match.score >= 70
+                          ? StatusBadgeTone.success
+                          : match.score >= 45
+                          ? StatusBadgeTone.info
+                          : StatusBadgeTone.neutral,
+                    ),
+                    onTap: () =>
+                        context.go(RoutePaths.materialDetail(match.item.id)),
+                  ),
+                ],
+              ],
+            ),
+        ],
+      ),
     );
   }
 }

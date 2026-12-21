@@ -1,11 +1,11 @@
 # ShilpHub — Unified Supabase PostgreSQL Schema & Security Guide
 
-**Status:** Migrations `001`–`007` drafted in `supabase/migrations/` — **NOT yet executed against the live cloud database.**  
+**Status:** Migrations `001`–`011` present locally and applied on staging; production state must be inspected before deployment.
 **Database Engine:** PostgreSQL + `pgcrypto` + `postgis` + `btree_gist` (one unified DB for Flutter Web, Android, and Super Admin).
 
 ---
 
-## 1. Final Migration Execution Order (001 → 007)
+## 1. Final Migration Execution Order (001 → 011)
 
 1. `20261220000001_extensions_and_types.sql` — extensions & shared triggers
 2. `20261220000002_core_tables.sql` — all **16 approved tables**, constraints, FK rules, `EXCLUDE USING gist` rental overlap guard
@@ -16,6 +16,11 @@
 7. `20261220000007_final_security_and_transaction_fixes.sql` — **S-12 to S-21** remediation + completeness invariants (`approx_*` public coordinates, column-level grants, `private` schema, atomic DMs, server-calculated CEIL rental pricing, order/rental state machines, one-time stock restoration, last-active-admin lock, idempotency keys)
 
 ---
+
+8. `20261220000008_explicit_api_permissions.sql` — explicit API permissions
+9. `20261220000009_route_rate_limit.sql` — route rate limiting
+10. `20261221000010_rental_concurrency_fix.sql` — equipment-level transaction advisory lock before rental row lock; GiST overlap constraint retained
+11. `20261221000011_storage_configuration.sql` — marketplace image buckets and owner/role-scoped policies
 
 ## 2. Core Tables (16) & Key New Columns from `007`
 
@@ -53,6 +58,12 @@ Stores `rental_price_snapshot` captured from `equipment.rental_price` at request
 
 ## 4. Storage, Realtime & AI Data Notes
 
-- **Storage buckets (planned):** `avatars`, `material-images`, `equipment-images`, `chat-attachments` (private signed URLs).
+- Storage: `material-images` and `equipment-images` are public-read by URL, 5 MiB each, JPEG/PNG/WebP only. Authenticated active suppliers and equipment owners respectively manage objects in their own UID folder. Anonymous listing is not granted. App validates header signatures (not full image integrity), uses unique non-overwriting paths and attempts orphan cleanup on failed inserts. Standalone edit screens, avatars and chat attachments are not implemented.
 - **Realtime (planned):** `messages`, `job_applications`, `orders`, `rentals` only (never `audit_logs`, `user_roles`, `saved_addresses`).
 - **AI features (exactly 2):** `AI Worker–Job Matching` and `AI Material & Supplier Recommendation` reading authorized listing fields + approximate PostGIS `distance_km`.
+
+## Phase 2 verification update (2026-12-21)
+
+Website and Storage development passed reported staging checks: 9 categories passed, 0 failed, 1 skipped (Android SDK absent). Flutter: 54/54; analysis: 0 issues; Storage: 17/17; Playwright: 17 passed, 10 intentional skips; route burst: HTTP 400: 20, HTTP 429: 2. Live database suite passed; latest exact subtest count was not reported. Flutter and Storage were rerun separately after corrections; a clean unified rerun remains pending. See [PHASE_2_WEBSITE_COMPLETION_REPORT.md](PHASE_2_WEBSITE_COMPLETION_REPORT.md).
+
+Production remains untouched during this work. Phase 1 complete; Phase 2 documentation, final regression and GitHub publication pending; Phase 3 native Android; Phase 4 production deployment; Phase 5 beta launch, then stop for approval. No additional features authorized.

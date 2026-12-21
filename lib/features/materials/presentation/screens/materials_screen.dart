@@ -213,6 +213,7 @@ class _MaterialsScreenState extends ConsumerState<MaterialsScreen> {
                                   icon: Icons.inventory_2_outlined,
                                   label: item.category,
                                   height: 112,
+                                  imageUrl: item.imageUrl,
                                 ),
                                 Padding(
                                   padding: const EdgeInsets.all(AppSpacing.md),
