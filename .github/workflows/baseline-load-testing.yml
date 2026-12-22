@@ -58,35 +58,43 @@ jobs:
           k6 version
 
       - name: Execute staging k6 profile (${{ inputs.mode }})
+        id: k6_run
         env:
           SHILPHUB_STAGING_URL: ${{ secrets.SHILPHUB_STAGING_URL }}
           SHILPHUB_STAGING_PUBLISHABLE_KEY: ${{ secrets.SHILPHUB_STAGING_PUBLISHABLE_KEY }}
         run: |
           mkdir -p qa_automation/reports/load_testing
+          set +e
           k6 run \
             -e STAGING_URL="$SHILPHUB_STAGING_URL" \
             -e PUBLISHABLE_KEY="$SHILPHUB_STAGING_PUBLISHABLE_KEY" \
             -e PROFILE="${{ inputs.mode }}" \
             --summary-export=qa_automation/reports/load_testing/k6-summary.json \
             qa_automation/perf/shilphub_smoke.js
+          K6_EXIT=$?
+          set -e
+          echo "k6_exit_code=$K6_EXIT" >> "$GITHUB_OUTPUT"
+          echo "K6_EXIT_CODE=$K6_EXIT"
 
       - name: Run Python Domain E staging latency checks
+        if: always()
         env:
           SHILPHUB_STAGING_URL: ${{ secrets.SHILPHUB_STAGING_URL }}
           SHILPHUB_STAGING_PUBLISHABLE_KEY: ${{ secrets.SHILPHUB_STAGING_PUBLISHABLE_KEY }}
           SHILPHUB_STAGING_ACCOUNTS_JSON: ${{ secrets.SHILPHUB_STAGING_ACCOUNTS_JSON }}
         run: |
-          if [ "${{ inputs.mode }}" = "smoke" ]; then
-            python qa_automation/run_all_tests.py --env=staging --suite=perf --output-dir=qa_automation/reports/load_testing
-          else
-            python qa_automation/run_all_tests.py --env=staging --suite=perf --output-dir=qa_automation/reports/load_testing
-          fi
+          python qa_automation/run_all_tests.py --env=staging --suite=perf --output-dir=qa_automation/reports/load_testing
 
-      - name: Publish Step Summary
+      - name: Publish Step Summary (including k6 HTTP metrics)
         if: always()
         run: |
           if [ -f qa_automation/reports/load_testing/summary.md ]; then
             cat qa_automation/reports/load_testing/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -f qa_automation/reports/load_testing/k6-summary.json ]; then
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "### k6 Summary Metrics (exit=${{ steps.k6_run.outputs.k6_exit_code }})" >> "$GITHUB_STEP_SUMMARY"
+            python -c "import json; d=json.load(open('qa_automation/reports/load_testing/k6-summary.json')); m=d.get('metrics',{}); dur=m.get('http_req_duration',{}); fail=m.get('http_req_failed',{}); print(f\"- http_req_duration: avg={dur.get('avg',0):.1f}ms med={dur.get('med',0):.1f}ms p90={dur.get('p(90)',0):.1f}ms p95={dur.get('p(95)',0):.1f}ms max={dur.get('max',0):.1f}ms\n- http_req_failed rate: {fail.get('value',0):.4f}\")" >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Upload Load Testing artifacts (30-day retention)
@@ -96,3 +104,9 @@ jobs:
           name: baseline-load-testing-reports
           path: qa_automation/reports/load_testing/
           retention-days: 30
+
+      - name: Propagate k6 threshold exit code (never hide threshold breaches)
+        if: always() && steps.k6_run.outputs.k6_exit_code != '0'
+        run: |
+          echo "ERROR: k6 exited with code ${{ steps.k6_run.outputs.k6_exit_code }} (threshold breach preserved)."
+          exit "${{ steps.k6_run.outputs.k6_exit_code }}"
