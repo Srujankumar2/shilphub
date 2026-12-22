@@ -1,13 +1,6 @@
-name: ShilpHub Unified E2E QA Pipeline
+name: ShilpHub Unified E2E QA Pipeline (Optional Orchestrator)
 
 on:
-  push:
-    branches: [main, qa/**]
-  pull_request:
-    branches: [main]
-  schedule:
-    # Nightly smoke/regression (UTC) — review Actions minutes quota before enabling heavy suites
-    - cron: '0 2 * * *'
   workflow_dispatch:
     inputs:
       run_high_load_k6:

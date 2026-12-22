@@ -1,10 +1,8 @@
 import http from 'k6/http';
 import { check, sleep } from 'k6';
 
-// Configurable staging-only Grafana k6 script.
+// Configurable staging-only Grafana k6 script supporting smoke, low, baseline, stress, spike, endurance, extended.
 // NEVER target production, OpenStreetMap public tiles, GitHub Releases, or OpenRouteService public endpoints.
-// Usage:
-//   k6 run -e STAGING_URL=https://apmdfqjbyujecrvvyvco.supabase.co -e PUBLISHABLE_KEY=<pub_key> -e PROFILE=smoke qa_automation/perf/shilphub_smoke.js
 
 const STAGING_URL = __ENV.STAGING_URL || '';
 const PUBLISHABLE_KEY = __ENV.PUBLISHABLE_KEY || '';
@@ -18,21 +16,22 @@ if (STAGING_URL.includes('nrjjzfsuajsxcfmxddor')) {
 }
 
 const PROFILES = {
-  smoke: { vus: 2, duration: '20s' },
-  low: { vus: 10, duration: '60s' },
-  baseline: { vus: 100, duration: '3m' },
-  stress: { vus: 200, duration: '3m' },
-  extended: { vus: 500, duration: '5m' },
+  smoke: { stages: [{ duration: '15s', target: 2 }, { duration: '10s', target: 0 }] },
+  low: { stages: [{ duration: '20s', target: 10 }, { duration: '40s', target: 10 }, { duration: '15s', target: 0 }] },
+  baseline: { stages: [{ duration: '30s', target: 100 }, { duration: '2m', target: 100 }, { duration: '30s', target: 0 }] },
+  stress: { stages: [{ duration: '30s', target: 200 }, { duration: '2m', target: 200 }, { duration: '30s', target: 0 }] },
+  spike: { stages: [{ duration: '10s', target: 5 }, { duration: '15s', target: 50 }, { duration: '30s', target: 5 }, { duration: '10s', target: 0 }] },
+  endurance: { stages: [{ duration: '30s', target: 10 }, { duration: '10m', target: 10 }, { duration: '30s', target: 0 }] },
+  extended: { stages: [{ duration: '1m', target: 500 }, { duration: '3m', target: 500 }, { duration: '1m', target: 0 }] },
 };
 
 const selected = PROFILES[PROFILE] || PROFILES.smoke;
 
 export const options = {
-  vus: selected.vus,
-  duration: selected.duration,
+  stages: selected.stages,
   thresholds: {
-    http_req_failed: ['rate<0.02'],
-    http_req_duration: ['p(95)<1500', 'p(99)<3000'],
+    http_req_failed: [{ threshold: 'rate<0.02', abortOnFail: true }],
+    http_req_duration: ['p(50)<500', 'p(95)<1500', 'p(99)<3000'],
   },
 };
 
