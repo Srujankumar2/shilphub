@@ -27,13 +27,13 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
       - name: Setup JDK 17
-        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.0
+        uses: actions/setup-java@3a4f6e1af504cf6a31855fa899c6aa5355ba6c12 # v4.7.0
         with:
           distribution: 'temurin'
           java-version: '17'
 
       - name: Setup Flutter stable
-        uses: subosito/flutter-action@2d3d18d7f63a84f3971a134572496911e61a4475 # v2.18.0
+        uses: subosito/flutter-action@f2c4f6686ca8e8d6e6d0f28410eeef506ed66aff # v2.18.0
         with:
           channel: 'stable'
           cache: true
@@ -111,7 +111,7 @@ jobs:
 
       - name: Boot Android emulator, install staging APK, start Appium & run suite (full mode)
         if: inputs.mode == 'full'
-        uses: reactivecircus/android-emulator-runner@d007f4a07f85b812708f6d2c15b384724e6bb57e # v2.34.0
+        uses: reactivecircus/android-emulator-runner@1dcd0090116d15e7c562f8db72807de5e036a4ed # v2.34.0
         env:
           SHILPHUB_STAGING_URL: ${{ secrets.SHILPHUB_STAGING_URL }}
           SHILPHUB_STAGING_PUBLISHABLE_KEY: ${{ secrets.SHILPHUB_STAGING_PUBLISHABLE_KEY }}
