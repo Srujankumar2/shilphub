@@ -104,7 +104,7 @@ class SupplierDetailScreen extends ConsumerWidget {
                 const SizedBox(height: AppSpacing.xl),
                 SectionHeader(
                   title: 'Available Materials (${catalog.length})',
-                  subtitle: 'Catalog listings from this supplier (demo data)',
+                  subtitle: 'Catalog listings from this supplier.',
                 ),
                 const SizedBox(height: AppSpacing.md),
                 ResponsiveCardGrid(

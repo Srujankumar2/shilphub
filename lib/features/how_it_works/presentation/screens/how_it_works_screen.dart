@@ -41,7 +41,7 @@ class HowItWorksScreen extends StatelessWidget {
       ),
       (
         '04',
-        'AI-Assisted Decisions (Phase 10)',
+        'AI-Assisted Decisions (Rule-Based)',
         'Use integrated Worker–Job Matching and Material & Supplier Recommendations directly inside the marketplace modules via a secure shared backend.',
         Icons.auto_graph_outlined,
       ),

@@ -377,7 +377,7 @@ class AiFeatureNotice extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '$title · Preview (Phase 10)',
+                  title,
                   style: theme.textTheme.labelMedium?.copyWith(
                     color: isDark
                         ? const Color(0xFFE0F2FE)

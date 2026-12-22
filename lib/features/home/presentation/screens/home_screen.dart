@@ -296,7 +296,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 // 3. Featured Listings
                 SectionHeader(
                   title: 'Featured Materials',
-                  subtitle: 'Sample catalog entries (demo data)',
+                  subtitle: 'Explore materials from registered suppliers.',
                   actionLabel: 'View all',
                   onAction: () => context.go(RoutePaths.materials),
                 ),
@@ -361,7 +361,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 // Featured Jobs & Equipment snapshot
                 SectionHeader(
                   title: 'Open Construction Jobs',
-                  subtitle: 'Sample contractor postings (demo data)',
+                  subtitle: 'Explore open job postings from contractors.',
                   actionLabel: 'Browse jobs',
                   onAction: () => context.go(RoutePaths.jobs),
                 ),
@@ -429,7 +429,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
                 SectionHeader(
                   title: 'Heavy Equipment for Hire',
-                  subtitle: 'Sample equipment owner listings (demo data)',
+                  subtitle: 'Explore equipment listed by verified owners.',
                   actionLabel: 'All equipment',
                   onAction: () => context.go(RoutePaths.equipment),
                 ),
@@ -497,7 +497,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 // 4. Approved AI Features (clearly labeled preview — exactly two)
                 const SectionHeader(
                   title: 'Planned AI Capabilities',
-                  subtitle: 'Two integrated backend AI features scheduled for Phase 10 (not yet live).',
+                  subtitle: 'Two transparent rule-based recommendation features built directly into the marketplace.',
                 ),
                 const SizedBox(height: AppSpacing.md),
                 ResponsiveCardGrid(
@@ -666,9 +666,9 @@ class _AiFeatureCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const StatusBadge(
-            label: 'Preview · Phase 10',
+            label: 'Rule-Based',
             tone: StatusBadgeTone.info,
-            icon: Icons.schedule_rounded,
+            icon: Icons.auto_graph_outlined,
           ),
           const SizedBox(height: AppSpacing.sm),
           Icon(icon, size: 26, color: AppColors.yellowHover),
