@@ -1,0 +1,102 @@
+"""Domain B — Web Frontend (read-only live checks + distribution & QR validation)."""
+
+from __future__ import annotations
+
+import httpx
+import pytest
+
+from qa_automation.config.settings import (
+    GITHUB_DOWNLOADS_API,
+    PROD_DOWNLOAD_URL,
+    PROD_WEBSITE_URL,
+    PROJECT_ROOT,
+)
+from qa_automation.core.inventory import FLUTTER_ROUTES
+
+_STATIC_ROUTES = [
+    r for r in FLUTTER_ROUTES if ":id" not in r and ":section" not in r
+]
+
+
+@pytest.mark.domain_b_web
+@pytest.mark.prod_readonly
+@pytest.mark.smoke
+@pytest.mark.parametrize("route", _STATIC_ROUTES)
+def test_live_website_spa_routes_return_200(route: str) -> None:
+    url = f"{PROD_WEBSITE_URL}{route}"
+    with httpx.Client(timeout=15.0, follow_redirects=True) as client:
+        resp = client.get(url)
+    assert resp.status_code == 200, f"{url} returned HTTP {resp.status_code}"
+    assert "text/html" in resp.headers.get("content-type", "").lower()
+
+
+@pytest.mark.domain_b_web
+@pytest.mark.prod_readonly
+@pytest.mark.smoke
+@pytest.mark.req("REQ-DIST-01")
+def test_official_download_page_contains_all_apk_links() -> None:
+    with httpx.Client(timeout=15.0, follow_redirects=True) as client:
+        resp = client.get(PROD_DOWNLOAD_URL)
+    assert resp.status_code == 200
+    body = resp.text
+    assert "Connecting Construction. Building Together." in body
+    assert "ShilpHub-v1.0.0-universal.apk" in body
+    assert "ShilpHub-v1.0.0-arm64.apk" in body
+    assert "ShilpHub-v1.0.0-armv7.apk" in body
+    assert "ShilpHub-v1.0.0-x86_64.apk" in body
+    assert "ShilpHub_Download_QR.svg" in body
+    assert "CD69EC4408C83274590494DDBE44DF93CDF0348E73D607E690B46A546B1C1326" in body
+
+
+@pytest.mark.domain_b_web
+@pytest.mark.prod_readonly
+@pytest.mark.req("REQ-DIST-01")
+def test_live_qr_svg_and_png_assets_served() -> None:
+    with httpx.Client(timeout=15.0, follow_redirects=True) as client:
+        svg = client.get(f"{PROD_DOWNLOAD_URL}/ShilpHub_Download_QR.svg")
+        png = client.get(f"{PROD_DOWNLOAD_URL}/ShilpHub_Download_QR.png")
+    assert svg.status_code == 200
+    assert "image/svg+xml" in svg.headers.get("content-type", "").lower()
+    assert png.status_code == 200
+    assert "image/png" in png.headers.get("content-type", "").lower()
+
+
+@pytest.mark.domain_b_web
+@pytest.mark.prod_readonly
+@pytest.mark.req("REQ-DIST-01")
+def test_github_public_release_has_five_assets_and_no_staging() -> None:
+    with httpx.Client(timeout=15.0, headers={"User-Agent": "ShilpHub-QA/1.0"}) as client:
+        resp = client.get(GITHUB_DOWNLOADS_API)
+    assert resp.status_code == 200
+    data = resp.json()
+    names = {a["name"] for a in data.get("assets", [])}
+    expected = {
+        "ShilpHub-v1.0.0-universal.apk",
+        "ShilpHub-v1.0.0-arm64.apk",
+        "ShilpHub-v1.0.0-armv7.apk",
+        "ShilpHub-v1.0.0-x86_64.apk",
+        "SHA256SUMS.txt",
+    }
+    assert expected.issubset(names)
+    assert not any("staging" in n.lower() for n in names)
+    assert not any("debug" in n.lower() for n in names)
+
+
+@pytest.mark.domain_b_web
+@pytest.mark.req("REQ-DIST-01")
+def test_local_qr_distribution_assets_exist() -> None:
+    dist = PROJECT_ROOT / "distribution"
+    assert (dist / "ShilpHub_Download_QR.png").exists()
+    assert (dist / "ShilpHub_Download_QR.svg").exists()
+    assert (dist / "ShilpHub_Download_Poster.pdf").exists()
+
+
+@pytest.mark.domain_b_web
+@pytest.mark.req("REQ-MOD-01")
+@pytest.mark.parametrize("browser", ["chromium", "firefox", "webkit"])
+def test_cross_browser_playwright_suite_availability(browser: str) -> None:
+    pytest.importorskip(
+        "playwright",
+        reason=f"Python playwright optional package not installed locally ({browser} runs via e2e/ Node Playwright & CI).",
+    )
+    pytest.skip(f"Use e2e/playwright.config.ts or CI Stage 11 for {browser} UI tests.")

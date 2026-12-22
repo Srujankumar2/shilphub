@@ -1,0 +1,4 @@
+# Optional UI/Mobile Automation Dependencies (install in CI or dedicated UI runner)
+Appium-Python-Client==4.5.1
+selenium==4.28.1
+playwright==1.50.0

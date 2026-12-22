@@ -1,0 +1,9 @@
+# Core QA Automation Dependencies (pinned compatible versions)
+# Target runtime: Python 3.11+ (tested on Python 3.14.6 on Windows)
+pytest==8.3.5
+pytest-xdist==3.6.1
+httpx==0.28.1
+requests==2.32.3
+openpyxl==3.1.5
+Jinja2==3.1.6
+PyYAML==6.0.3
