@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Download ShilpHub Android App</title>
+  <meta name="description" content="Download the official signed ShilpHub Android app (v1.0.0). Connecting Construction. Building Together.">
+  <meta name="theme-color" content="#0F172A">
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <style>
+    :root {
+      --navy: #0F172A;
+      --navy-light: #1E293B;
+      --yellow: #FACC15;
+      --yellow-hover: #EAB308;
+      --bg: #F8FAFC;
+      --surface: #FFFFFF;
+      --border: #E2E8F0;
+      --text: #1E293B;
+      --text-secondary: #64748B;
+      --text-muted: #94A3B8;
+      --success-bg: #D1FAE5;
+      --success-ink: #065F46;
+      --warn-bg: #FEF9C3;
+      --warn-ink: #713F12;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      background: var(--navy);
+      border-bottom: 4px solid var(--yellow);
+      padding: 18px 24px;
+    }
+    .header-inner {
+      max-width: 980px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: #FFFFFF;
+    }
+    .logo-mark {
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      background: var(--yellow);
+      color: var(--navy);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 20px;
+    }
+    .brand-name { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 16px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      color: #F8FAFC;
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 600;
+      background: var(--navy-light);
+    }
+    .back-btn:hover { background: #334155; }
+    main {
+      flex: 1;
+      max-width: 980px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 36px 20px 48px;
+    }
+    .hero-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 32px;
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 32px;
+      align-items: center;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    }
+    .badge {
+      display: inline-block;
+      background: var(--success-bg);
+      color: var(--success-ink);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+      letter-spacing: 0.02em;
+    }
+    h1 { font-size: 32px; line-height: 1.15; color: var(--navy); margin-bottom: 8px; }
+    .tagline { color: #B45309; font-weight: 700; font-size: 16px; margin-bottom: 14px; }
+    .subtitle { color: var(--text-secondary); font-size: 15px; margin-bottom: 22px; }
+    .cta-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: var(--yellow);
+      color: var(--navy);
+      font-weight: 800;
+      font-size: 15px;
+      padding: 13px 22px;
+      border-radius: 10px;
+      text-decoration: none;
+    }
+    .btn-primary:hover { background: var(--yellow-hover); }
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px 18px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      color: var(--navy);
+      font-weight: 600;
+      font-size: 14px;
+      text-decoration: none;
+      background: #FFFFFF;
+    }
+    .btn-secondary:hover { background: #F1F5F9; }
+    .helper-note {
+      margin-top: 12px;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+    .qr-panel {
+      background: #F8FAFC;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      text-align: center;
+    }
+    .qr-panel img {
+      width: 196px;
+      height: 196px;
+      max-width: 100%;
+      border-radius: 8px;
+      background: #FFFFFF;
+      border: 1px solid var(--border);
+      padding: 6px;
+    }
+    .qr-caption { font-size: 13px; font-weight: 700; color: var(--navy); margin-top: 10px; }
+    .qr-sub { font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 22px;
+    }
+    .card h2 { font-size: 17px; color: var(--navy); margin-bottom: 14px; }
+    .variants { margin-top: 24px; }
+    .variant-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+    .variant-item {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      background: #F8FAFC;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .variant-title { font-size: 14px; font-weight: 700; color: var(--navy); }
+    .variant-meta { font-size: 12.5px; color: var(--text-secondary); }
+    .variant-link {
+      margin-top: 4px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #0284C7;
+      text-decoration: none;
+    }
+    .variant-link:hover { text-decoration: underline; }
+    .grid-2 {
+      margin-top: 24px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+    dl {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      row-gap: 9px;
+      column-gap: 14px;
+      font-size: 14px;
+    }
+    dt { color: var(--text-secondary); font-weight: 600; }
+    dd { color: var(--navy); word-break: break-all; }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.5px;
+      background: #F1F5F9;
+      padding: 2px 6px;
+      border-radius: 4px;
+      display: inline-block;
+    }
+    ol.steps { padding-left: 20px; font-size: 14px; color: var(--text); }
+    ol.steps li { margin-bottom: 10px; }
+    .links-row { margin-top: 14px; display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; }
+    .links-row a { color: #0284C7; text-decoration: none; font-weight: 600; }
+    .links-row a:hover { text-decoration: underline; }
+    footer {
+      background: var(--navy);
+      color: var(--text-muted);
+      padding: 20px 24px;
+      font-size: 13px;
+      text-align: center;
+    }
+    footer a { color: var(--yellow); text-decoration: none; }
+    @media (max-width: 780px) {
+      .hero-card, .grid-2, .variant-grid { grid-template-columns: 1fr; }
+      h1 { font-size: 26px; }
+      .hero-card { padding: 22px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <a class="brand" href="/">
+        <span class="logo-mark">S</span>
+        <span class="brand-name">ShilpHub</span>
+      </a>
+      <a class="back-btn" href="/">← Return to Website</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero-card">
+      <div>
+        <span class="badge">ANDROID RELEASE · v1.0.0+1</span>
+        <h1>ShilpHub for Android</h1>
+        <p class="tagline">Connecting Construction. Building Together.</p>
+        <p class="subtitle">
+          Access Workers, Jobs, Materials, Suppliers, Equipment, Rentals, Orders, and Chat on your Android phone — synced in real time with the ShilpHub cloud platform.
+        </p>
+        <div class="cta-row">
+          <a id="download-btn" class="btn-primary" href="https://github.com/Srujankumar2/shilphub-downloads/releases/download/v1.0.0/ShilpHub-v1.0.0-universal.apk">
+            Download Android App (61.49 MB)
+          </a>
+          <a class="btn-secondary" href="/">Return to Website</a>
+        </div>
+        <p class="helper-note">
+          Recommended: <strong>Universal APK</strong> works on all Android 7.0+ phones. Smaller device-specific APKs are listed below.
+        </p>
+      </div>
+
+      <div class="qr-panel">
+        <img src="./ShilpHub_Download_QR.svg" alt="Permanent QR code for https://shilphub.pages.dev/download">
+        <div class="qr-caption">Permanent Download QR Code</div>
+        <div class="qr-sub">https://shilphub.pages.dev/download</div>
+        <div class="qr-sub">Always links to the latest official release.</div>
+      </div>
+    </section>
+
+    <section class="card variants">
+      <h2>Smaller Architecture-Specific Downloads (Optional)</h2>
+      <div class="variant-grid">
+        <div class="variant-item">
+          <div class="variant-title">ARM64 (64-bit)</div>
+          <div class="variant-meta">23.99 MB · Most modern Android phones</div>
+          <div class="mono">29EDCB0F...5426DF9</div>
+          <a class="variant-link" href="https://github.com/Srujankumar2/shilphub-downloads/releases/download/v1.0.0/ShilpHub-v1.0.0-arm64.apk">Download ARM64 APK →</a>
+        </div>
+        <div class="variant-item">
+          <div class="variant-title">ARMv7 (32-bit)</div>
+          <div class="variant-meta">21.99 MB · Older Android phones</div>
+          <div class="mono">954EE2B4...4A65CF1</div>
+          <a class="variant-link" href="https://github.com/Srujankumar2/shilphub-downloads/releases/download/v1.0.0/ShilpHub-v1.0.0-armv7.apk">Download ARMv7 APK →</a>
+        </div>
+        <div class="variant-item">
+          <div class="variant-title">x86_64</div>
+          <div class="variant-meta">25.24 MB · Tablets / emulators</div>
+          <div class="mono">0F59CCE4...A9DB4C</div>
+          <a class="variant-link" href="https://github.com/Srujankumar2/shilphub-downloads/releases/download/v1.0.0/ShilpHub-v1.0.0-x86_64.apk">Download x86_64 APK →</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="grid-2">
+      <div class="card">
+        <h2>Release Details</h2>
+        <dl>
+          <dt>Application</dt><dd>ShilpHub (<span class="mono">com.shilphub.shilphub</span>)</dd>
+          <dt>Latest Version</dt><dd>1.0.0+1</dd>
+          <dt>Universal Size</dt><dd>61.49 MB (64,472,760 bytes)</dd>
+          <dt>Minimum Android</dt><dd>Android 7.0 (API 24)+</dd>
+          <dt>Release Date</dt><dd>2026-12-22</dd>
+          <dt>Universal SHA-256</dt><dd><span class="mono">CD69EC4408C83274590494DDBE44DF93CDF0348E73D607E690B46A546B1C1326</span></dd>
+          <dt>Signing Cert SHA-256</dt><dd><span class="mono">aa4f82a98849f0a38c180ab72b591740c028158843e8e22db289d88de4eb3804</span></dd>
+        </dl>
+        <div class="links-row">
+          <a href="https://github.com/Srujankumar2/shilphub-downloads/releases/tag/v1.0.0">All Checksums &amp; Release Notes</a>
+          <a href="/how-it-works">How ShilpHub Works</a>
+          <a href="mailto:support@shilphub.app">Privacy &amp; Support</a>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>How to Install on Android</h2>
+        <ol class="steps">
+          <li>Tap <strong>Download Android App</strong> above (or scan the QR code on your Android device).</li>
+          <li>When the APK finishes downloading, open it from your notifications or <strong>Files &rarr; Downloads</strong>.</li>
+          <li>If prompted, allow your browser to install apps from this source (<em>Settings &rarr; Install unknown apps</em>).</li>
+          <li>Tap <strong>Install</strong>, open ShilpHub, and sign in with your existing account — or register as a Contractor, Worker, Supplier, or Equipment Owner.</li>
+        </ol>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    &copy; 2026 ShilpHub · Connecting Construction. Building Together. · <a href="/">shilphub.pages.dev</a>
+  </footer>
+</body>
+</html>

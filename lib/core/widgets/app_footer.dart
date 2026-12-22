@@ -82,6 +82,7 @@ class AppFooter extends ConsumerWidget {
                     ('Orders', RoutePaths.orders),
                     ('Chat', RoutePaths.chat),
                     ('How It Works', RoutePaths.howItWorks),
+                    ('Download App', RoutePaths.download),
                   ],
                 ),
                 const _FooterColumn(

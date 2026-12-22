@@ -22,6 +22,7 @@ abstract final class RouteNames {
   static const String register = 'register';
   static const String profile = 'profile';
   static const String howItWorks = 'how-it-works';
+  static const String download = 'download';
   static const String admin = 'admin';
   static const String adminSection = 'admin-section';
   static const String adminAccessDenied = 'admin-access-denied';
@@ -50,6 +51,7 @@ abstract final class RoutePaths {
   static const String register = '/register';
   static const String profile = '/profile';
   static const String howItWorks = '/how-it-works';
+  static const String download = '/download';
   static const String admin = '/admin';
   static const String adminSectionPattern = '/admin/:section';
   static const String adminAccessDenied = '/admin/access-denied';

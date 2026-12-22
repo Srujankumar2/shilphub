@@ -10,6 +10,7 @@ import 'package:shilphub/features/admin/presentation/screens/admin_dashboard_scr
 import 'package:shilphub/features/auth/presentation/screens/login_screen.dart';
 import 'package:shilphub/features/auth/presentation/screens/register_screen.dart';
 import 'package:shilphub/features/chat/presentation/screens/chat_screen.dart';
+import 'package:shilphub/features/download/presentation/screens/download_screen.dart';
 import 'package:shilphub/features/equipment/presentation/screens/equipment_detail_screen.dart';
 import 'package:shilphub/features/equipment/presentation/screens/equipment_screen.dart';
 import 'package:shilphub/features/equipment/presentation/screens/post_equipment_screen.dart';
@@ -240,6 +241,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             name: RouteNames.howItWorks,
             pageBuilder: (context, state) =>
                 const NoTransitionPage(child: HowItWorksScreen()),
+          ),
+          GoRoute(
+            path: RoutePaths.download,
+            name: RouteNames.download,
+            pageBuilder: (context, state) =>
+                const NoTransitionPage(child: DownloadScreen()),
           ),
         ],
       ),
