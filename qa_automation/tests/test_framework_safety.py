@@ -1,0 +1,152 @@
+"""Framework unit tests verifying hard safety guards, sanitization, and metrics."""
+
+from __future__ import annotations
+
+import pytest
+
+from qa_automation.config.settings import (
+    LEGACY_PROJECT_REF,
+    PROD_PROJECT_REF,
+    STAGING_PROJECT_REF,
+    QAEnvironment,
+    SafetyViolationError,
+    load_environment,
+    sanitize_text,
+)
+from qa_automation.core import inventory
+from qa_automation.core.result_models import compute_metrics
+
+
+@pytest.mark.framework
+@pytest.mark.smoke
+@pytest.mark.req("REQ-SEC-01")
+def test_staging_env_blocks_production_mutation_guard() -> None:
+    env = QAEnvironment(
+        mode="prod_readonly",
+        supabase_url=f"https://{PROD_PROJECT_REF}.supabase.co",
+        publishable_key="sb_publishable_dummy",
+        website_url="https://shilphub.pages.dev",
+        accounts={},
+        fixtures={},
+        allow_mutations=False,
+        run_id="unit",
+    )
+    with pytest.raises(SafetyViolationError):
+        env.assert_mutation_allowed("DELETE /rest/v1/materials")
+
+
+@pytest.mark.framework
+@pytest.mark.smoke
+@pytest.mark.req("REQ-SEC-01")
+def test_staging_env_aborts_on_prod_url_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SHILPHUB_STAGING_URL", f"https://{PROD_PROJECT_REF}.supabase.co")
+    with pytest.raises(SafetyViolationError, match="Production project ref"):
+        load_environment(mode="staging")
+
+
+@pytest.mark.framework
+@pytest.mark.smoke
+@pytest.mark.req("REQ-SEC-01")
+def test_staging_env_aborts_on_legacy_url_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SHILPHUB_STAGING_URL", f"https://{LEGACY_PROJECT_REF}.supabase.co")
+    with pytest.raises(SafetyViolationError, match="Legacy project ref"):
+        load_environment(mode="staging")
+
+
+@pytest.mark.framework
+@pytest.mark.smoke
+@pytest.mark.req("REQ-SEC-01")
+def test_staging_env_aborts_on_secret_key_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SHILPHUB_STAGING_URL", f"https://{STAGING_PROJECT_REF}.supabase.co")
+    monkeypatch.setenv("SHILPHUB_STAGING_PUBLISHABLE_KEY", "sb_secret_abcdefghijklmnop")
+    with pytest.raises(SafetyViolationError, match="Secret/service_role"):
+        load_environment(mode="staging")
+
+
+@pytest.mark.framework
+@pytest.mark.smoke
+@pytest.mark.req("REQ-SEC-01")
+def test_sanitizer_redacts_secrets_and_jwts() -> None:
+    sample = (
+        "sb_secret_1234567890abcdef "
+        "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signature123456 "
+        "password=SuperSecretValue123"
+    )
+    cleaned = sanitize_text(sample)
+    assert "1234567890abcdef" not in cleaned
+    assert "signature123456" not in cleaned
+    assert "SuperSecretValue123" not in cleaned
+    assert "[REDACTED]" in cleaned
+    assert "[JWT_REDACTED]" in cleaned
+
+
+@pytest.mark.framework
+@pytest.mark.smoke
+def test_metrics_zero_denominator_returns_na() -> None:
+    m = compute_metrics([{"status": "SKIPPED"}, {"status": "NOT_APPLICABLE"}])
+    assert m["pass_rate_pct"] is None
+    assert m["pass_rate_display"] == "N/A"
+    assert m["execution_coverage_pct"] == 0.0
+
+
+@pytest.mark.framework
+@pytest.mark.smoke
+def test_metrics_formula_matches_explicit_definition() -> None:
+    m = compute_metrics([
+        {"status": "PASSED"},
+        {"status": "PASSED"},
+        {"status": "FAILED"},
+        {"status": "ERROR"},
+        {"status": "SKIPPED"},
+    ])
+    assert m["pass_rate_denominator"] == 4
+    assert m["pass_rate_pct"] == 50.0
+    assert m["executed_count"] == 4
+
+
+@pytest.mark.framework
+@pytest.mark.smoke
+def test_inventory_contains_only_approved_modules_and_roles() -> None:
+    assert len(inventory.CORE_MODULES) == 8
+    assert len(inventory.USER_ROLES) == 5
+    assert len(inventory.AI_FEATURES) == 2
+    assert len(inventory.PUBLIC_TABLES) == 17  # 16 public + 1 private
+    assert len(inventory.STORAGE_BUCKETS) == 2
+
+
+@pytest.mark.framework
+@pytest.mark.smoke
+@pytest.mark.req("REQ-SEC-01")
+def test_staging_web_url_never_falls_back_to_production(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SHILPHUB_STAGING_URL", f"https://{STAGING_PROJECT_REF}.supabase.co")
+    monkeypatch.setenv("SHILPHUB_STAGING_PUBLISHABLE_KEY", "sb_publishable_test_only")
+    monkeypatch.delenv("SHILPHUB_STAGING_WEB_URL", raising=False)
+    env = load_environment(mode="staging")
+    assert "shilphub.pages.dev" not in env.website_url
+    assert env.website_url.startswith("http://127.0.0.1")
+
+
+@pytest.mark.framework
+@pytest.mark.smoke
+@pytest.mark.req("REQ-SEC-01")
+def test_staging_web_url_aborts_on_production_website(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SHILPHUB_STAGING_URL", f"https://{STAGING_PROJECT_REF}.supabase.co")
+    monkeypatch.setenv("SHILPHUB_STAGING_PUBLISHABLE_KEY", "sb_publishable_test_only")
+    monkeypatch.setenv("SHILPHUB_STAGING_WEB_URL", "https://shilphub.pages.dev")
+    with pytest.raises(SafetyViolationError, match="Production website URL"):
+        load_environment(mode="staging")
+
+
+@pytest.mark.framework
+@pytest.mark.smoke
+@pytest.mark.req("REQ-SEC-01")
+def test_staging_env_loads_accounts_from_ci_json_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SHILPHUB_STAGING_URL", f"https://{STAGING_PROJECT_REF}.supabase.co")
+    monkeypatch.setenv("SHILPHUB_STAGING_PUBLISHABLE_KEY", "sb_publishable_test_only")
+    monkeypatch.setenv(
+        "SHILPHUB_STAGING_ACCOUNTS_JSON",
+        '{"contractor":{"email":"ci-qa@example.invalid","password":"SyntheticPassword123!"}}',
+    )
+    env = load_environment(mode="staging")
+    assert "contractor" in env.accounts
+    assert env.accounts["contractor"].email == "ci-qa@example.invalid"
