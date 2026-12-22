@@ -1,0 +1,23 @@
+name: ShilpHub First Automation
+
+on:
+  workflow_dispatch:
+
+jobs:
+  first-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Test GitHub Actions
+        run: echo "ShilpHub automation is working"
+
+      - name: Check environment
+        run: |
+          git --version
+          python3 --version
+
+      - name: Complete workflow
+        run: echo "Automation completed successfully"
