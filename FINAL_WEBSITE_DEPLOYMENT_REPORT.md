@@ -1,142 +1,82 @@
-# ShilpHub — Final Website Validation & Production Sign-Off Report
+# ShilpHub — Final Production Website Validation Report
 
 **Date:** 2026-12-22  
-**Project:** ShilpHub — *Connecting Construction. Building Together.* *(formerly BuildConnect)*  
 **Workspace:** `M:\Projects\shilphub`  
-**Production Website:** `https://shilphub.pages.dev`  
-**Latest Cloudflare Deployment:** `https://34849f63.shilphub.pages.dev` (ID: **`34849f63`**)  
-**Previous Rollback Deployments:** `01b0ad85`, `799e588d-04d0-4781-bf26-b83915cc45b1`  
+**Production Website:** `https://shilphub.pages.dev` (Cloudflare Deployment `34849f63`)  
 **Production Supabase:** `nrjjzfsuajsxcfmxddor` (`eu-west-1`, `ACTIVE_HEALTHY`, PG `17.12.0.010`)  
 **Staging Supabase:** `apmdfqjbyujecrvvyvco` (CLI remains linked to staging — untouched)  
 **Legacy Supabase:** `vzqwwravnqtcysnuucvl` (`INACTIVE` — untouched)
 
 ---
 
-## 1. Executive Summary
+## 1. Migration `008` Execution & Backups (Production `nrjjzfsuajsxcfmxddor`)
 
-All public-facing production website defects, stale demo/Phase-10 labels, configuration safeguards, and anonymous `HTTP 401` console errors are **resolved, regression-tested, deployed live to Cloudflare Pages, and visually verified** with **0 page errors, 0 console errors, and 0 failed network requests (`>=400`)** across desktop, tablet, and mobile.
-
-Production authenticated read/write smoke tests using dedicated production accounts remain **`BLOCKED`** pending your explicit approval of the 5-account provisioning plan in Section 17 (since `auth_users_count = 0` and `mailer_autoconfirm = false` on production).
-
----
-
-## 2. Final Architecture & Scope
-
-- **Shared Codebase:** Flutter 3.50.3 / Dart 3.14.3, Riverpod, `go_router`, Supabase (`PostgreSQL 17` + `PostGIS` + `Auth` + `Realtime` + `RLS` + `Storage` + `Edge Functions`).
-- **8 Approved Core Modules:** Workers, Jobs, Materials, Suppliers, Equipment, Rentals, Orders, Chat.
-- **5 Internal Roles:** `contractor`, `worker`, `supplier`, `equipment_owner` (public registration), `super_admin` (trusted manual provisioning only).
-- **2 Approved AI Features:** Rule-based, explainable scoring engines (`ExplainableRecommendationEngine` — **not** trained ML models, no LLMs, no paid APIs).
-- **Removed Features (verified absent):** Projects, AI Assistant/chatbot, AI Delay Prediction, AI Cost Estimation, CCTV Safety Detection.
+- **Status:** **PASS — Committed transactionally (`BEGIN; ... COMMIT;`, `ON_ERROR_STOP=1`)**
+- **Migrations `009`, `010`, `011`:** All preservation checks **PASS**
+- **Grants Tightened (Least Privilege):**
+  - BEFORE: `M:\Backups\ShilpHub\prod_grants_before_008_20261222_190112.txt` (`128` lines)
+  - AFTER: `M:\Backups\ShilpHub\prod_grants_after_008_20261222_190112.txt` (`59` lines)
+  - Rollback SQL: `M:\Backups\Shilphub\rollback_008_20261222_190112.sql`
+- **Public DB Backup:** `M:\Backups\ShilpHub\shilphub_prod_20261221_194236_public_full.dump` (`147,823` B, `242` TOC entries, SHA-256 verified)
+- **CLI Link:** Preserved on staging (`apmdfqjbyujecrvvyvco`).
 
 ---
 
-## 3. Production Environment & Bundle Verification
+## 2. Consolidated Verification Results
 
-- `config/env.json` (gitignored, UTF-8 without BOM): `APP_ENV=production`, `USE_MOCK_REPOSITORIES=false`, `SUPABASE_URL=https://nrjjzfsuajsxcfmxddor.supabase.co`, `sb_publishable_` key.
-- Build command: `flutter build web --no-web-resources-cdn --dart-define-from-file=config/env.json` (`77.0s`, Wasm dry run succeeded).
-- Deploy command: `npx.cmd wrangler pages deploy "build/web" --project-name shilphub --branch main` (`2.26s`, `_redirects` uploaded).
-- **`main.dart.js` SHA-256 Match:**
-  - Local: `D41A3AB08EBDF6DDDADDEAB29FF928A18A6F48DB49B73778AFD6D9336A4809D3`
-  - Live (`https://34849f63.shilphub.pages.dev`): **`MATCH=True`**
-  - Live (`https://shilphub.pages.dev`): **`MATCH=True`**
-- **Bundle Scan:** `has_prod_ref=True`, `has_staging_ref=False`, `has_legacy_ref=False`, `has_ors_key_name=False`, `has_localhost_url=False`, `real_sb_secret_tokens=0`, `stale_demo_catalog_text=False`, `new_featured_materials_text=True`.
+| Suite | Status | Verified Result |
+| :--- | :---: | :--- |
+| Anonymous Security & RLS (`nrjjzfsuajsxcfmxddor`) | **PASS** | **`19 / 19 PASS`** (4 public tables `200`; 7 private tables `401`; 5 private columns `401`; `consume_route_rate_limit(anon)` `401`; both Storage buckets anon list `[]`) |
+| Authenticated Read-Only Prod Smoke (`e2e/prod_auth_smoke.mjs`) | **PASS** | **`13 / 13 PASS`** (`SMOKE_EXIT_CODE=0`) — all 5 roles `JWT=OK`, exact roles (`super_admin`: `[contractor,super_admin]`), `status=active`, all 4 non-admins RLS-filtered to `audit_logs HTTP=200 rows=0`, `super_admin` reads `audit_logs HTTP=200 rows=1`, `POS-PUBLIC-MATERIALS HTTP=200` |
+| `flutter analyze` | **PASS** | `No issues found!` (`5.3s`) |
+| `flutter test` | **PASS** | **`59 / 59 All tests passed!`** (`22s`) |
+| Staging Regression Baseline (`scripts/run_all_tests.ps1`) | **PASS** | **`PASS: 9 | FAIL: 0 | SKIPPED: 1`** (Storage `17/17`, Playwright `17/17`, Rate-limit `HTTP 400: 19, HTTP 429: 3`, Android skipped) |
+| 5-Role Isolated Playwright Browser Tests (`shilphub.pages.dev`) | **PARTIAL** | **`PASS: 9 | FAIL: 1`** — all 5 roles loaded with `reload=200`, `postLogoutDenied=true`, **`pageErr=0`**, **`failedReq=0`**, prod-only host `[nrjjzfsuajsxcfmxddor.supabase.co]`, all 4 non-admins redirected from `/admin` to `/admin/access-denied`. **1 non-security finding below** on cold direct `/admin` load for `super_admin`. |
+| Production Marketplace Write/Transaction Tests | **BLOCKED** | Not yet approved — see Section 4 plan below. |
+| AI Feature Ranking Quality on Prod Data | **BLOCKED** | Production catalogs currently empty (`0` listings); algorithms verified via `59/59` Flutter tests & staging. |
 
----
-
-## 4. Remaining Demo & Phase-10 Text Removed
-
-| File | Previous Text | Updated Production Text |
-| :--- | :--- | :--- |
-| `lib/features/home/presentation/screens/home_screen.dart:299` | `Sample catalog entries (demo data)` | `Explore materials from registered suppliers.` |
-| `lib/features/home/presentation/screens/home_screen.dart:364` | `Sample contractor postings (demo data)` | `Explore open job postings from contractors.` |
-| `lib/features/home/presentation/screens/home_screen.dart:432` | `Sample equipment owner listings (demo data)` | `Explore equipment listed by verified owners.` |
-| `lib/features/home/presentation/screens/home_screen.dart:500` | `Two integrated backend AI features scheduled for Phase 10 (not yet live).` | `Two transparent rule-based recommendation features built directly into the marketplace.` |
-| `lib/features/home/presentation/screens/home_screen.dart:669` | `Preview · Phase 10` | `Rule-Based` |
-| `lib/features/how_it_works/presentation/screens/how_it_works_screen.dart:44` | `AI-Assisted Decisions (Phase 10)` | `AI-Assisted Decisions (Rule-Based)` |
-| `lib/features/suppliers/presentation/screens/supplier_detail_screen.dart:107` | `Catalog listings from this supplier (demo data)` | `Catalog listings from this supplier.` |
-| `lib/core/widgets/marketplace_ui.dart:380` | `$title · Preview (Phase 10)` | `$title` |
-
-*(Intentional `DemoDataBanner` text in `marketplace_ui.dart:112` is preserved strictly for dev/tests when `isUsingMockDataProvider == true`.)*
+### Exact Verified Finding from Playwright (`/admin` Cold Reload Race)
+- Traced `super_admin` visiting `https://shilphub.pages.dev/admin` directly on cold load:
+  - Browser received `HTTP 200 /auth/v1/health`, `HTTP 200 /rest/v1/profiles`, and `HTTP 200 /rest/v1/user_roles` cleanly.
+  - Because `app_router.dart` redirects `/admin` → `/admin/access-denied` while `authStateProvider` is still initializing, and does **not** reverse-redirect from `/admin/access-denied` → `/admin` once `isAdminAuthorizedProvider` becomes `true`, a **cold direct load / hard refresh** of `/admin` lands on `/admin/access-denied`.
+  - Normal in-app navigation (signing in first, then opening `/admin` from Profile) works because `profiles` & `user_roles` are already loaded.
+  - **Recommended future fix (not applied — requires separate approval + redeploy):** Show a brief loading state while auth initializes on `/admin*`, or reverse-redirect from `/admin/access-denied` back to `/admin` when `isAdminAuthorizedProvider == true`.
 
 ---
 
-## 5. Authentication, Role & Module Verification Matrix
+## 3. Five Production Test Accounts (Zero Credentials Exposed)
 
-| Area / Module | Staging (`apmdfqjbyujecrvvyvco`) | Production Public (`shilphub.pages.dev`) | Production Authenticated |
-| :--- | :---: | :---: | :---: |
-| Auth / Roles (`4` public + `super_admin`) | **PASS** | **PASS** (`/login`, `/register`, `/admin/access-denied`) | **BLOCKED** *(awaiting approval)* |
-| Workers | **PASS** | **PASS** (`HTTP 200`, empty live catalog) | **BLOCKED** |
-| Jobs (+ Applications) | **PASS** | **PASS** (`HTTP 200`, empty live catalog) | **BLOCKED** |
-| Materials (+ Storage upload) | **PASS** (`17/17` Storage) | **PASS** (`HTTP 200`, `No matching materials` live empty state) | **BLOCKED** |
-| Suppliers | **PASS** | **PASS** (`HTTP 200`) | **BLOCKED** |
-| Equipment (+ Storage upload) | **PASS** (`17/17` Storage) | **PASS** (`HTTP 200`) | **BLOCKED** |
-| Rentals (+ overlap concurrency) | **PASS** | **PASS** (`HTTP 200`, clean sign-in prompt, `0` 401 errors) | **BLOCKED** |
-| Orders (+ idempotency/stock restore) | **PASS** | **PASS** (`HTTP 200`, clean sign-in prompt, `0` 401 errors) | **BLOCKED** |
-| Chat (user-to-user DM) | **PASS** | **PASS** (`HTTP 200`) | **BLOCKED** |
-| AI Worker–Job Matching (rule-based) | **PASS** (`59/59` Flutter) | **PASS** (UI copy updated, live repo active) | **BLOCKED** |
-| AI Material & Supplier Rec (rule-based) | **PASS** (`59/59` Flutter) | **PASS** (UI copy updated, live repo active) | **BLOCKED** |
-| OpenRouteService Routing + Rate Limit | **PASS** (`HTTP 400: 19, HTTP 429: 3`) | **PASS** (`OPTIONS 200`, unauth `POST 401`) | **BLOCKED** |
+Stored locally in gitignored `config/prod_test_accounts.json` (restricted Windows ACL, never committed or printed):
+- `contractor` — `active`, `[contractor]`
+- `worker` — `active`, `[worker]`
+- `supplier` — `active`, `[supplier]`
+- `equipment_owner` — `active`, `[equipment_owner]`
+- `super_admin` — `active`, `[contractor, super_admin]` *(promoted via `ADMIN_PROVISIONING.md` with `bootstrap_super_admin` audit log)*
+
+*(After final testing/Android phase, delete `config/prod_test_accounts.json` and deprovision unnecessary temporary test accounts.)*
 
 ---
 
-## 6. Security Verification Matrix
+## 4. Controlled Production Transaction Testing Plan (Requires Separate Approval — NOT Executed)
 
-- **Anonymous RLS / Column Grants (Prod):** **PASS** — 4 public tables `HTTP 200`; all 12 private tables & 6 private columns `HTTP 401`; `consume_route_rate_limit(anon)` `HTTP 401 (42501)`.
-- **Storage Buckets (Prod):** **PASS** — `material-images` & `equipment-images` exist; anon list `[]`; anon upload denied (`400`).
-- **Admin Route Guard (Prod):** **PASS** — `/admin` redirects anon to `/admin/access-denied`.
-- **Bundle Secret Scan (Prod):** **PASS** — `0` real `sb_secret_*` tokens, `0` JWTs, `0` `OPENROUTESERVICE_API_KEY`, `0` staging/legacy/localhost URLs.
-- **Email Confirmation (Prod):** **PASS** — `mailer_autoconfirm=false` (preserved globally).
-- **CLI Isolation:** **PASS** — Local Supabase CLI remains linked to staging (`apmdfqjbyujecrvvyvco`).
+All test records will use prefix **`[PROD_SMOKE_<runTag>]`** and be deleted immediately after verification:
 
----
-
-## 7. Test Results & Counts
-
-### Staging Regression (`scripts/run_all_tests.ps1`)
-- **PASS:** `9` (`Config`, `Deps`, `flutter analyze` `0 issues`, `flutter test` **`59/59`**, `Web Build`, `Live Supabase`, `Storage 17/17`, `Playwright 17/17`, `Rate-Limit HTTP 429`)
-- **FAIL:** `0`
-- **SKIPPED:** `1` (`Android Tests` — Android phase starts after website sign-off)
-- *(10 skipped Playwright items are intentional duplicate tablet/mobile API checks that already passed on desktop.)*
-
-### Live Production Verification (`https://shilphub.pages.dev`, Deployment `34849f63`)
-- **PASS:** `38` *(HTTPS, MIME types, SHA-256 match, bundle scan, 13 SPA routes, desktop `7.4s`, tablet `7.4s`, mobile `5.9s`, `0` page errors, `0` console errors, `0` failed requests, prod-only Supabase host, demo banner absent, stale demo/Phase-10 labels removed, anon `/orders` & `/rentals` guards, `/admin` protection, `/ai-assistant` absent, anon RLS/Storage/Edge Function checks)*
-- **FAIL:** `0`
-- **BLOCKED:** `12` *(authenticated production tests — pending approval of Section 8 provisioning plan)*
-- **SKIPPED:** `0`
-
-### Screenshots Captured (Gitignored)
-- `e2e/test-results/prod-screenshots-v3/` (`desktop_home.png`, `desktop_materials.png`, `tablet_home.png`, `mobile_home.png`) — visually verified clean copy (`Explore materials from registered suppliers.`, `AI Material & Supplier Recommendation (Rule-Based)` without `Phase 10`).
+| Step | Actor | Action / Table | Expected Outcome | Cleanup |
+| :-: | :--- | :--- | :--- | :--- |
+| 1 | `worker` | Insert `worker_profiles` | Safe read returns profile | Delete row by `id` |
+| 2 | `contractor` | Insert `jobs` + `worker` inserts `job_applications` | `pending` status enforced; AI matching ranks worker | Delete application, then job |
+| 3 | `supplier` | Upload 67-byte PNG to `material-images/<uid>/` + insert `materials` | Public URL `200`; AI material rec ranks listing | Delete row + Storage object |
+| 4 | `equipment_owner` | Upload 67-byte PNG to `equipment-images/<uid>/` + insert `equipment` | Public URL `200` | Delete row + Storage object |
+| 5 | `contractor` | RPC `place_material_order` (qty `1`) + `update_order_status('cancelled')` | Server total + atomic stock restore | Delete test order items/order |
+| 6 | `contractor` | RPC `request_equipment_rental` + `equipment_owner` cancel | Server CEIL pricing + overlap guard | Delete test rental |
+| 7 | `contractor` ↔ `supplier` | RPC `get_or_create_direct_conversation` + insert `messages` | Both read; outsider sees `0` rows | Delete message/members/conv |
+| 8 | `contractor` | Call `calculate-route` with valid Pune coords | `HTTP 200` + road distance/duration/geometry | None (read-only) |
 
 ---
 
-## 8. Proposed Production Test Account Provisioning Plan (Awaiting Approval — NO Passwords Displayed)
+## 5. Final Production Readiness Decision
 
-Current production `auth.users` count: **`0`** (zero duplicates exist).
+**Decision: GO (Conditional Only on Optional `/admin` Cold-Reload Fix & Optional Write Smoke Approval)**
 
-| Role | Proposed Test Email | Provisioning Method | Scope |
-| :--- | :--- | :--- | :--- |
-| `contractor` | `contractor.prodtest@<your-domain>` | Public signup / Supabase Auth Dashboard (email confirmed) | Read/verify contractor flows |
-| `worker` | `worker.prodtest@<your-domain>` | Public signup / Supabase Auth Dashboard (email confirmed) | Read/verify worker flows |
-| `supplier` | `supplier.prodtest@<your-domain>` | Public signup / Supabase Auth Dashboard (email confirmed) | Read/verify supplier flows |
-| `equipment_owner` | `owner.prodtest@<your-domain>` | Public signup / Supabase Auth Dashboard (email confirmed) | Read/verify owner flows |
-| `super_admin` | `admin.prodtest@<your-domain>` | Trusted manual SQL per [ADMIN_PROVISIONING.md](ADMIN_PROVISIONING.md) *(never via public signup)* | Protected `/admin` & audit logs |
-
-- Credentials will be stored only in gitignored `config/prod_test_accounts.json` (never printed or committed) and removed after sign-off if desired.
-- Production test cleanup: delete only explicitly tagged test records/objects (zero customer data touched).
-
----
-
-## 9. Rollback Instructions
-
-If any issue is discovered on deployment `34849f63`:
-- In **Cloudflare Dashboard → Workers & Pages → `shilphub` → Deployments**, click **Rollback** on previous deployment **`01b0ad85`** (or `799e588d-04d0-4781-bf26-b83915cc45b1`).
-
----
-
-## 10. Final Production Readiness Decision
-
-**Decision: CONDITIONAL GO (Website Live, Clean & Verified — Ready for Android APK/AAB Phase)**
-
-- Public website **`https://shilphub.pages.dev`** is live, HTTPS-secured, zero console/network/page errors, zero misleading demo/Phase-10 labels, strictly connected to production Supabase `nrjjzfsuajsxcfmxddor`, and backed by `9/9` passing staging regression suites (`59/59` Flutter, `17/17` Storage, `17/17` Playwright, `HTTP 429` rate-limit).
-- Only the 12 authenticated production smoke tests remain `BLOCKED` pending your approval of the 5-account provisioning plan above.
-- **Ready to begin the Android release APK / AAB phase** immediately upon your approval.
+- Production website **`https://shilphub.pages.dev`** is **live, HTTPS-secured, zero console/page/network errors, strictly isolated to `nrjjzfsuajsxcfmxddor`, and backed by verified Migrations `008`–`011`, `19/19` anon security checks, `13/13` authenticated prod smoke checks, `59/59` Flutter tests, and `9/9` executable staging suites**.
+- **Ready to proceed to the Android release APK / AAB phase** (and/or apply the tiny `/admin` cold-reload UX fix and run the tagged transaction smoke plan if desired).
