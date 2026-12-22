@@ -13,6 +13,8 @@ from typing import Any
 
 from jinja2 import Template
 from openpyxl import Workbook
+from openpyxl.chart import BarChart, Reference
+from openpyxl.formatting.rule import CellIsRule
 from openpyxl.styles import Font, PatternFill
 
 from qa_automation.core import inventory
@@ -52,6 +54,24 @@ def _write_table_xlsx(path: Path, sheet_title: str, headers: list[str], rows: li
     for row in rows:
         ws.append(row)
     ws.freeze_panes = "A2"
+    if ws.max_row >= 1 and ws.max_column >= 1:
+        ws.auto_filter.ref = ws.dimensions
+    # Conditional formatting for status column if present
+    if "Status" in headers and ws.max_row >= 2:
+        col_letter = ws.cell(row=1, column=headers.index("Status") + 1).column_letter
+        rng = f"{col_letter}2:{col_letter}{ws.max_row}"
+        ws.conditional_formatting.add(
+            rng,
+            CellIsRule(operator="equal", formula=['"PASSED"'], fill=PatternFill("solid", fgColor="D1FAE5")),
+        )
+        ws.conditional_formatting.add(
+            rng,
+            CellIsRule(operator="equal", formula=['"FAILED"'], fill=PatternFill("solid", fgColor="FEE2E2")),
+        )
+        ws.conditional_formatting.add(
+            rng,
+            CellIsRule(operator="equal", formula=['"SKIPPED"'], fill=PatternFill("solid", fgColor="FEF9C3")),
+        )
     for col_cells in ws.columns:
         max_len = max((len(str(c.value or "")) for c in col_cells), default=10)
         ws.column_dimensions[col_cells[0].column_letter].width = min(max(max_len + 2, 12), 54)
@@ -256,8 +276,69 @@ def generate_all_reports(
         [[r["test_id"], r["requirement_id"], r["domain"], r["scenario"]] for r in results],
     )
 
+    # Multi-sheet Master Executive Workbook with Summary Chart
+    master_wb = Workbook()
+    ws_sum = master_wb.active
+    ws_sum.title = "Executive Summary"
+    summary_rows = [
+        ["Metric", "Count / Value"],
+        ["Run ID", run_id],
+        ["Environment", env_mode],
+        ["Git Commit", git_commit],
+        ["Generated At (UTC)", generated_at],
+        ["Total Collected", metrics["total_records"]],
+        ["Executed", metrics["executed_count"]],
+        ["Passed", metrics["counts"]["PASSED"]],
+        ["Failed", metrics["counts"]["FAILED"]],
+        ["Error", metrics["counts"]["ERROR"]],
+        ["Skipped", metrics["counts"]["SKIPPED"]],
+        ["Blocked", metrics["counts"]["BLOCKED"]],
+        ["Pass Rate (PASSED/(P+F+E))", metrics["pass_rate_display"]],
+        ["Execution Coverage", metrics["execution_coverage_display"]],
+    ]
+    for idx, row in enumerate(summary_rows, start=1):
+        ws_sum.append(row)
+        if idx == 1:
+            ws_sum.cell(row=1, column=1).fill = _HEADER_FILL
+            ws_sum.cell(row=1, column=1).font = _HEADER_FONT
+            ws_sum.cell(row=1, column=2).fill = _HEADER_FILL
+            ws_sum.cell(row=1, column=2).font = _HEADER_FONT
+    ws_sum.freeze_panes = "A2"
+    ws_sum.column_dimensions["A"].width = 30
+    ws_sum.column_dimensions["B"].width = 44
+
+    # Add status distribution chart sheet
+    ws_chart = master_wb.create_sheet("Charts")
+    ws_chart.append(["Status", "Count"])
+    for st_name in ("PASSED", "FAILED", "ERROR", "SKIPPED", "BLOCKED"):
+        ws_chart.append([st_name, metrics["counts"][st_name]])
+    chart = BarChart()
+    chart.title = "ShilpHub QA Results by Status"
+    chart.y_axis.title = "Tests"
+    data_ref = Reference(ws_chart, min_col=2, min_row=1, max_row=6)
+    cats_ref = Reference(ws_chart, min_col=1, min_row=2, max_row=6)
+    chart.add_data(data_ref, titles_from_data=True)
+    chart.set_categories(cats_ref)
+    chart.width = 18
+    chart.height = 10
+    ws_chart.add_chart(chart, "D2")
+
+    # Add All Results sheet
+    ws_all = master_wb.create_sheet("All Results")
+    ws_all.append(_RESULT_HEADERS)
+    for col_idx in range(1, len(_RESULT_HEADERS) + 1):
+        cell = ws_all.cell(row=1, column=col_idx)
+        cell.fill = _HEADER_FILL
+        cell.font = _HEADER_FONT
+    for r in results:
+        ws_all.append(_result_to_row(r))
+    ws_all.freeze_panes = "A2"
+    ws_all.auto_filter.ref = ws_all.dimensions
+    master_wb.save(out_dir / "ShilpHub_Master_QA_Report.xlsx")
+
     # 2. HTML Dashboards
     for fname, title in [
+        ("index.html", "Centralized QA Dashboard"),
         ("report.html", "Enterprise QA Report"),
         ("dashboard.html", "QA Executive Dashboard"),
         ("execution-report.html", "Test Execution Report"),
