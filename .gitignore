@@ -19,6 +19,7 @@ migrate_working_dir/
 config/env.json
 config/env.staging.json
 config/staging_test_accounts.json
+config/prod_test_accounts.json
 DATABASE_REVIEW.zip
 supabase/.temp/
 
