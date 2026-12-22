@@ -2,14 +2,18 @@ import 'package:shilphub/core/config/env_config.dart';
 
 /// Application-level configuration toggles.
 abstract final class AppConfig {
-  /// Use clearly-labeled in-memory mock repositories during the UI phase.
+  /// Use clearly-labeled in-memory mock repositories during the UI phase
+  /// and offline development/tests.
   ///
-  /// When live Supabase integration begins (Phase 4+), switch this to `false`
-  /// when credentials are supplied via `--dart-define-from-file=config/env.json`.
-  static const bool useMockRepositories = bool.fromEnvironment(
+  /// Always `false` in production builds (`APP_ENV=production`) so production
+  /// never silently falls back to mock repositories.
+  static const bool _useMockFlag = bool.fromEnvironment(
     'USE_MOCK_REPOSITORIES',
     defaultValue: true,
   );
+
+  static bool get useMockRepositories =>
+      EnvConfig.isProduction ? false : _useMockFlag;
 
   /// Development-only flag allowing UI review of the Super Admin layout before
   /// live Supabase Auth + `user_roles` RLS verification is connected.

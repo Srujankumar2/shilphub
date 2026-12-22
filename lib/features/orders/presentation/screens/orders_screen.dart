@@ -75,7 +75,9 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
     final isMobile = Breakpoints.isMobile(context);
     final isLive = ref.watch(isLiveMarketplaceProvider);
     final authUser = ref.watch(authenticatedProfileProvider);
-    final ordersAsync = ref.watch(ordersProvider);
+    final ordersAsync = (isLive && authUser == null)
+        ? null
+        : ref.watch(ordersProvider);
 
     return SingleChildScrollView(
       child: Column(
@@ -105,7 +107,7 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
                     onAction: () => context.push(RoutePaths.login),
                   )
                 else
-                  ordersAsync.when(
+                  ordersAsync!.when(
                     loading: () => const LoadingSkeleton(height: 180),
                     error: (e, _) => ErrorStateView(
                       title: 'Could not load orders',

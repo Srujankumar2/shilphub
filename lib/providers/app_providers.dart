@@ -256,10 +256,16 @@ final equipmentListProvider = FutureProvider<List<EquipmentModel>>((ref) {
 });
 
 final rentalsProvider = FutureProvider<List<RentalModel>>((ref) {
+  final isLive = ref.watch(isLiveMarketplaceProvider);
+  final user = ref.watch(authenticatedProfileProvider);
+  if (isLive && user == null) return const [];
   return ref.watch(rentalRepositoryProvider).getRentals();
 });
 
 final ordersProvider = FutureProvider<List<OrderModel>>((ref) {
+  final isLive = ref.watch(isLiveMarketplaceProvider);
+  final user = ref.watch(authenticatedProfileProvider);
+  if (isLive && user == null) return const [];
   return ref.watch(orderRepositoryProvider).getOrders();
 });
 

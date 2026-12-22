@@ -68,7 +68,9 @@ class _RentalsScreenState extends ConsumerState<RentalsScreen> {
     final isMobile = Breakpoints.isMobile(context);
     final isLive = ref.watch(isLiveMarketplaceProvider);
     final authUser = ref.watch(authenticatedProfileProvider);
-    final rentalsAsync = ref.watch(rentalsProvider);
+    final rentalsAsync = (isLive && authUser == null)
+        ? null
+        : ref.watch(rentalsProvider);
 
     return SingleChildScrollView(
       child: Column(
@@ -98,7 +100,7 @@ class _RentalsScreenState extends ConsumerState<RentalsScreen> {
                     onAction: () => context.push(RoutePaths.login),
                   )
                 else
-                  rentalsAsync.when(
+                  rentalsAsync!.when(
                     loading: () => const LoadingSkeleton(height: 180),
                     error: (e, _) => ErrorStateView(
                       title: 'Could not load rentals',

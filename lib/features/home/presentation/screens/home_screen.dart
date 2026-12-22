@@ -49,6 +49,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isMobile = Breakpoints.isMobile(context);
+    final isUsingMock = ref.watch(isUsingMockDataProvider);
     final jobsAsync = ref.watch(jobsProvider);
     final materialsAsync = ref.watch(materialsProvider);
     final equipmentAsync = ref.watch(equipmentListProvider);
@@ -68,12 +69,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const StatusBadge(
-                    label: AppConstants.versionLabel,
-                    tone: StatusBadgeTone.warning,
-                    icon: Icons.construction_rounded,
-                  ),
-                  const SizedBox(height: AppSpacing.md),
+                  if (isUsingMock) ...[
+                    const StatusBadge(
+                      label: AppConstants.versionLabel,
+                      tone: StatusBadgeTone.warning,
+                      icon: Icons.construction_rounded,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 760),
                     child: Text(
@@ -224,8 +227,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const DemoDataBanner(),
-                const SizedBox(height: AppSpacing.xl),
+                if (isUsingMock) ...[
+                  const DemoDataBanner(),
+                  const SizedBox(height: AppSpacing.xl),
+                ],
 
                 // 2. Marketplace Categories
                 const SectionHeader(
