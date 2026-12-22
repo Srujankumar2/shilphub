@@ -79,3 +79,16 @@ All executed using normal authenticated user JWTs (zero `service_role` bypass), 
 **`https://shilphub.pages.dev`** is **100% live, HTTPS-secured, zero console/page/network errors, strictly isolated to production Supabase `nrjjzfsuajsxcfmxddor`, and fully verified end-to-end across all 8 core modules, all 5 roles, Storage uploads, atomic order/rental transactions, real-time Chat isolation, OpenRouteService routing, and both rule-based AI features.**
 
 **Ready to proceed directly to the Android Release APK / AAB Phase.**
+
+
+---
+
+## Final Public Go-Live Addendum (2026-12-22)
+
+- **Decision:** **FULL GO**
+- **Cloudflare Pages Deployment:** **`012cb94e`** (`https://012cb94e.shilphub.pages.dev` → live on `https://shilphub.pages.dev`)
+- **Previous Rollback Target:** `cdb47526`
+- **Official Download Page:** `https://shilphub.pages.dev/download` (live HTTP 200, QR SVG/PNG loaded, mobile responsive)
+- **Public Android Release:** `https://github.com/Srujankumar2/shilphub-downloads/releases/tag/v1.0.0` (all 5 assets verified `HTTP 200`, SHA-256 match, `apksigner` verified)
+- **Live Playwright Verification:** `PASS=10 FAIL=0` (`consoleErr=0`, `pageErr=0`, `stagingReqs=0`, `prodReqs=8`, `/admin` → `/admin/access-denied`)
+- **Full Release Report:** [SHILPHUB_FINAL_PUBLIC_RELEASE_REPORT.md](file:///M:/Projects/shilphub/SHILPHUB_FINAL_PUBLIC_RELEASE_REPORT.md)

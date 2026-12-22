@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-22  
 **Permanent Download URL:** `https://shilphub.pages.dev/download`  
-**Status:** All 4 release APKs verified & staged at `M:\Backups\ShilpHub\release_v1.0.0\`. Local `/download` page & Flutter web release build verified (`main.dart.js` SHA-256 `6BD0EA0086E837BCEBEC74510D9FD8A53F5D5CDD272B499D8230CAECD140642E`). Physical testing **24/24 user-confirmed PASS**. Ready for GitHub Release `Srujankumar2/shilphub-downloads` (`v1.0.0`) & Cloudflare Pages deploy — see [SHILPHUB_FINAL_PUBLIC_RELEASE_REPORT.md](file:///M:/Projects/shilphub/SHILPHUB_FINAL_PUBLIC_RELEASE_REPORT.md).
+**Status:** **LIVE & PUBLIC** — Release `v1.0.0` published on `https://github.com/Srujankumar2/shilphub-downloads/releases/tag/v1.0.0` (all 5 assets verified `HTTP 200`, exact SHA-256 match, `apksigner` PASS). Official download page live at `https://shilphub.pages.dev/download` (Cloudflare Pages deployment **`012cb94e`**, live Playwright **`10/10 PASS`**). Physical testing **24/24 user-confirmed PASS**. See [SHILPHUB_FINAL_PUBLIC_RELEASE_REPORT.md](file:///M:/Projects/shilphub/SHILPHUB_FINAL_PUBLIC_RELEASE_REPORT.md).
 
 ---
 

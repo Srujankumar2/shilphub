@@ -1,9 +1,13 @@
 # ShilpHub — Final Public Release Report
 
+**FINAL DECISION: FULL GO — LIVE IN PRODUCTION**  
 **Date:** 2026-12-22  
 **Project Directory:** `M:\Projects\shilphub`  
-**Live Website (Production, intact rollback target):** `https://shilphub.pages.dev` (Cloudflare Pages deployment `cdb47526`)  
-**Official Download Page (Prepared & Built Locally):** `https://shilphub.pages.dev/download` *(awaiting `shilphub-downloads` repo creation before deploying so zero links 404)*  
+**Source Repository (PRIVATE):** `https://github.com/Srujankumar2/shilphub` (base commit `2ba05cf3511e4e0bd22480db0e904e4e9bb1cedb`)  
+**Public Distribution Repository:** `https://github.com/Srujankumar2/shilphub-downloads` (Release `v1.0.0`)  
+**Official Website:** `https://shilphub.pages.dev` (Cloudflare Pages deployment **`012cb94e`** / `https://012cb94e.shilphub.pages.dev`)  
+**Rollback Deployment:** `cdb47526` (`https://cdb47526.shilphub.pages.dev`)  
+**Official Download Page:** `https://shilphub.pages.dev/download`  
 **Production Supabase:** `nrjjzfsuajsxcfmxddor` (`APP_ENV=production`, `USE_MOCK_REPOSITORIES=false`)  
 **Staging Supabase:** `apmdfqjbyujecrvvyvco` (local Supabase CLI remains linked here)
 
@@ -11,89 +15,76 @@
 
 ## 1. Executive Status
 
-| Area | Status | Notes |
-|------|--------|-------|
-| Signed Release APKs (4 variants) | **PASS** | Verified with `apksigner`, `aapt`, SHA-256, and AOT `libapp.so` scan |
-| Signed Release AAB | **PASS** | Verified with `jarsigner -verify` (not published to Google Play) |
-| Physical Android Testing | **PASS** | **24/24 user-confirmed PASS** (all 5 roles, 8 modules, 2 AI features, uploads, location/routing) |
-| `flutter analyze` | **PASS** | `0 issues` |
-| `flutter test` | **PASS** | `61/61 PASS` |
-| Production Flutter Web Build (`build/web`) | **PASS** | `main.dart.js` SHA-256 `6BD0EA0086E837BCEBEC74510D9FD8A53F5D5CDD272B499D8230CAECD140642E` |
-| Permanent QR Code Assets (`PNG`, `SVG`, `PDF`) | **PASS** | Encode exact permanent URL `https://shilphub.pages.dev/download` |
-| Cloud APK Hosting (`shilphub-downloads` public repo) | **BLOCKED (Manual Action)** | Source repo `Srujankumar2/shilphub` is **PRIVATE** (HTTP 404 unauth); `gh` CLI not installed; Cloudflare R2 not enabled (`code: 10042`). Assets staged in `M:\Backups\ShilpHub\release_v1.0.0\`. |
-| Cloudflare Pages Deploy of `/download` | **PENDING** | Intentionally held until `shilphub-downloads` Release `v1.0.0` is live so public links never 404. |
-| Hosting Cost | **\$0 / Free** | Cloudflare Pages Free + GitHub Releases Free |
+| Area | Status | Evidence |
+|------|--------|----------|
+| Public GitHub Release `v1.0.0` (5 assets, unauth HTTP 200) | **PASS** | `DRAFT=False`, `PRERELEASE=False`, `ASSET_COUNT=5`, zero staging APKs remain |
+| Full Download & SHA-256 Match (all 4 APKs + `SHA256SUMS.txt`) | **PASS** | Every downloaded asset matched exact expected SHA-256 |
+| APK Signatures (`apksigner`) on all 4 APKs | **PASS** | Cert SHA-256 `aa4f82a98849f0a38c180ab72b591740c028158843e8e22db289d88de4eb3804` |
+| Production Backend Check (`libapp.so` in downloaded universal APK) | **PASS** | `nrjjzfsuajsxcfmxddor=True`; staging/legacy/`http://127.0.0.1`/`SHILPHUB_PROD_TEST=False` |
+| Previously Removed Staging APKs Risk Review | **PASS (No privileged leak)** | Staging `config/env.staging.json` contains only the public `sb_publishable_` key (no `sb_secret_`, `service_role`, DB password, or test account credentials); files removed and replaced with production APKs |
+| `flutter analyze` & `flutter test` | **PASS** | `0 issues` · `61/61 PASS` |
+| Physical Android Testing | **PASS** | **24/24 user-confirmed PASS** |
+| Cloudflare Pages Deploy (`012cb94e`) | **PASS** | Live `main.dart.js` SHA-256 `6BD0EA0086E837BCEBEC74510D9FD8A53F5D5CDD272B499D8230CAECD140642E` (`MATCHES_LOCAL=True`) |
+| Live HTTP & MIME Verification | **PASS** | `/`, `/download`, `/login`, `/register`, `/admin` (`200`), QR SVG (`image/svg+xml`), QR PNG (`image/png`) |
+| Live Playwright Desktop & Mobile Smoke Verification | **PASS** | **`10/10 PASS, 0 FAIL`** (`consoleErr=0`, `pageErr=0`, `stagingReqs=0`, `prodReqs=8`, `/admin` → `/admin/access-denied`, mobile `390x844` zero overflow) |
+| Permanent QR Code Assets (`PNG`, `SVG`, `PDF`) | **PASS** | Encode `https://shilphub.pages.dev/download` (never version-specific APK links) |
+| Hosting Costs | **\$0 / Free** | Cloudflare Pages Free + GitHub Releases Free (zero paid services enabled) |
 
 ---
 
-## 2. Verified Signed Release Artifacts (`v1.0.0+1`)
+## 2. Verified Public APK Download URLs (`v1.0.0+1`)
 
-All artifacts signed by:
-- **Certificate DN:** `CN=ShilpHub, OU=Engineering, O=ShilpHub, L=Bengaluru, ST=Karnataka, C=IN`
-- **Certificate SHA-256:** `aa4f82a98849f0a38c180ab72b591740c028158843e8e22db289d88de4eb3804`
-- **Application ID:** `com.shilphub.shilphub` · **minSdk:** `24` (Android 7.0) · **targetSdk:** `36` (Android 16)
+- **Release Page:** `https://github.com/Srujankumar2/shilphub-downloads/releases/tag/v1.0.0`
+- **Universal (Recommended):** `https://github.com/Srujankumar2/shilphub-downloads/releases/download/v1.0.0/ShilpHub-v1.0.0-universal.apk`
+- **ARM64 (64-bit):** `https://github.com/Srujankumar2/shilphub-downloads/releases/download/v1.0.0/ShilpHub-v1.0.0-arm64.apk`
+- **ARMv7 (32-bit):** `https://github.com/Srujankumar2/shilphub-downloads/releases/download/v1.0.0/ShilpHub-v1.0.0-armv7.apk`
+- **x86_64:** `https://github.com/Srujankumar2/shilphub-downloads/releases/download/v1.0.0/ShilpHub-v1.0.0-x86_64.apk`
+- **Checksums:** `https://github.com/Srujankumar2/shilphub-downloads/releases/download/v1.0.0/SHA256SUMS.txt`
 
-| Release Asset Name (Staged) | Size (Bytes) | Size (MB) | SHA-256 | Verification |
-|-----------------------------|--------------|-----------|---------|--------------|
-| `ShilpHub-v1.0.0-universal.apk` | `64,472,760` | `61.49` | `CD69EC4408C83274590494DDBE44DF93CDF0348E73D607E690B46A546B1C1326` | **EXACT MATCH** + `apksigner` PASS |
-| `ShilpHub-v1.0.0-arm64.apk` | `25,159,982` | `23.99` | `29EDCB0FC24B2CDE4233F22616B6CB794AA1A0DC262698167B014DFE05426DF9` | **EXACT MATCH** + `apksigner` PASS |
-| `ShilpHub-v1.0.0-armv7.apk` | `23,058,558` | `21.99` | `954EE2B4EC313E3F6C0E7B019011276A710696E2F88213E60D954548C4A65CF1` | `apksigner` PASS |
-| `ShilpHub-v1.0.0-x86_64.apk` | `26,461,270` | `25.24` | `0F59CCE44D8F3E74E5F2A55E30EDC4E495331D51F70AEBDA65963C6E0DA9DB4C` | `apksigner` PASS |
-| `app-release.aab` *(not published)* | `62,102,399` | `59.23` | `5360D7E055CC2C258AF11D083EF4D666AE1C1FFB1F7E9EE407F0200E12FF9ABB` | `jarsigner` verified |
+| Asset | Size (Bytes) | Size (MB) | Verified SHA-256 (Downloaded) | Status |
+|-------|--------------|-----------|-------------------------------|--------|
+| `ShilpHub-v1.0.0-universal.apk` | `64,472,760` | `61.49` | `CD69EC4408C83274590494DDBE44DF93CDF0348E73D607E690B46A546B1C1326` | **MATCH** |
+| `ShilpHub-v1.0.0-arm64.apk` | `25,159,982` | `23.99` | `29EDCB0FC24B2CDE4233F22616B6CB794AA1A0DC262698167B014DFE05426DF9` | **MATCH** |
+| `ShilpHub-v1.0.0-armv7.apk` | `23,058,558` | `21.99` | `954EE2B4EC313E3F6C0E7B019011276A710696E2F88213E60D954548C4A65CF1` | **MATCH** |
+| `ShilpHub-v1.0.0-x86_64.apk` | `26,461,270` | `25.24` | `0F59CCE44D8F3E74E5F2A55E30EDC4E495331D51F70AEBDA65963C6E0DA9DB4C` | **MATCH** |
+| `SHA256SUMS.txt` | `373` | `<0.01` | `AE5584D96971B9A2AD1280C2722F2AB72C1F8A75B579132DFB8FF7D330C17A87` | **HTTP 200** |
 
-**Staged upload folder (outside Git):** `M:\Backups\ShilpHub\release_v1.0.0\` (contains all 4 renamed APKs + `SHA256SUMS.txt` + `RELEASE_NOTES_v1.0.0.md`).
-
-### Security Verification (`libapp.so` & Web Bundle)
-- **Universal Release APK (`libapp.so`):** `nrjjzfsuajsxcfmxddor` = **True**; staging = **False**; legacy = **False**; `http://127.0.0.1` = **False**; `SHILPHUB_PROD_TEST` = **False**.
-- **Production Web Bundle (`build/web/main.dart.js`):** `nrjjzfsuajsxcfmxddor` = **True**; staging = **False**; legacy = **False**; `http://127.0.0.1` = **False**; `DEMO DATA` = **False**.
-- **Git exclusions verified:** `android/key.properties`, `config/env.json`, `config/prod_test_accounts.json`, `config/staging_test_accounts.json` are all ignored.
-
----
-
-## 3. Target Public APK Download URLs
-
-Once you create the **public** GitHub repository **`Srujankumar2/shilphub-downloads`** (keeping private source repo **`Srujankumar2/shilphub`** untouched!) and publish Release **`v1.0.0`** with the 4 APKs from `M:\Backups\ShilpHub\release_v1.0.0\`, these exact links wired into `/download` will immediately serve unauthenticated HTTPS downloads:
-
-- Universal (Recommended): `https://github.com/Srujankumar2/shilphub-downloads/releases/download/v1.0.0/ShilpHub-v1.0.0-universal.apk`
-- ARM64: `https://github.com/Srujankumar2/shilphub-downloads/releases/download/v1.0.0/ShilpHub-v1.0.0-arm64.apk`
-- ARMv7: `https://github.com/Srujankumar2/shilphub-downloads/releases/download/v1.0.0/ShilpHub-v1.0.0-armv7.apk`
-- x86_64: `https://github.com/Srujankumar2/shilphub-downloads/releases/download/v1.0.0/ShilpHub-v1.0.0-x86_64.apk`
-- Release Page: `https://github.com/Srujankumar2/shilphub-downloads/releases/tag/v1.0.0`
+**Signing Certificate:** `CN=ShilpHub, OU=Engineering, O=ShilpHub, L=Bengaluru, ST=Karnataka, C=IN`  
+**Certificate SHA-256:** `aa4f82a98849f0a38c180ab72b591740c028158843e8e22db289d88de4eb3804`  
+**Application ID:** `com.shilphub.shilphub` · **Version:** `1.0.0+1` · **minSdk:** `24` (Android 7.0) · **targetSdk:** `36` (Android 16)
 
 ---
 
-## 4. Permanent QR Code Assets
+## 3. Permanent QR Code File Locations
 
 All assets encode `https://shilphub.pages.dev/download` (QR v5, ECC-H 30%, 4-module quiet zone):
 - `M:\Projects\shilphub\distribution\ShilpHub_Download_QR.png` (`1440x1440`, `9,797` B)
 - `M:\Projects\shilphub\distribution\ShilpHub_Download_QR.svg` (`10,631` B)
-- `M:\Projects\shilphub\distribution\ShilpHub_Download_Poster.pdf` (`56,846` B, A4 printable)
+- `M:\Projects\shilphub\distribution\ShilpHub_Download_Poster.pdf` (`56,846` B, printable A4 poster)
 
 ---
 
-## 5. Minor Non-Blocking Notes / Warnings
+## 4. Security & Compliance Notes
 
-1. **AAB `jarsigner` warnings:** `jar verified.` — the `JarInputStream` warnings on AGP-generated `.aab` files are standard JDK behavior due to ZIP entry ordering (`META-INF/` placed after bundle entries), and the self-signed / no-timestamp warnings are standard for Android app signing keys (valid until `2054-05-09`). `apksigner` verified all 4 APKs cleanly.
-2. **OpenStreetMap attribution:** Visible `© OpenStreetMap contributors` attribution is present in `route_map_sheet.dart:411`. Minor future cleanup: update `userAgentPackageName` from `'com.shilphub.app'` to `'com.shilphub.shilphub'` in the next release (deferred here to preserve the already-tested APKs).
-3. **Cloudflare Pages 25 MiB per-file limit:** Only `arm64` (`23.99` MB) and `armv7` (`21.99` MB) fit on Cloudflare Pages directly; `universal` (`61.49` MB) and `x86_64` (`25.24` MB) require GitHub Releases (`shilphub-downloads`) or Cloudflare R2.
+- **OpenStreetMap attribution:** Visible `© OpenStreetMap contributors` attribution is present in `lib/core/widgets/route_map_sheet.dart:411`. Minor future cleanup: align `userAgentPackageName` from `'com.shilphub.app'` to `'com.shilphub.shilphub'` in the next release (deferred to keep tested v1.0.0 APKs untouched).
+- **AAB `jarsigner` warnings:** `jar verified.` — ZIP entry order warnings from `JarInputStream` and self-signed / no-timestamp notices are standard for AGP `.aab` builds; AAB is **not** published to Google Play.
+- **Git & credentials:** Source repo `Srujankumar2/shilphub` remains **private**. Signing keys, `android/key.properties`, `config/env*.json`, and test account files remain strictly outside Git.
 
 ---
 
-## 6. Two-Step Go-Live & Rollback Instructions
+## 5. Rollback & Future Update Instructions
 
-### Go Live (2 minutes)
-1. Create a **new Public** repository named **`shilphub-downloads`** at `https://github.com/new` under `Srujankumar2` (keep `shilphub` **Private**!).
-2. Create Release tag **`v1.0.0`**, paste `M:\Backups\ShilpHub\release_v1.0.0\RELEASE_NOTES_v1.0.0.md`, and upload all 4 APKs + `SHA256SUMS.txt` from `M:\Backups\ShilpHub\release_v1.0.0\`.
-3. Deploy the already-built & verified `build/web` to Cloudflare Pages:
-   ```powershell
-   npx.cmd wrangler pages deploy "M:\Projects\shilphub\build\web" --project-name shilphub --branch main
-   ```
+- **Rollback Website:** Cloudflare Dashboard → **Workers & Pages → shilphub → Deployments → `cdb47526` → Rollback to this deployment**.
+- **Future App Updates:**
+  1. Bump `version:` in `pubspec.yaml` (e.g., `1.1.0+2`).
+  2. Run `M:\Backups\ShilpHub\build_android_release.ps1` (reusing the same release keystore).
+  3. Upload the new APKs + `SHA256SUMS.txt` to a new tag (e.g., `v1.1.0`) in `Srujankumar2/shilphub-downloads`.
+  4. Update version, size, checksums, and release links in `web/download/index.html` and `download_screen.dart`, rebuild `build/web`, and redeploy to Cloudflare Pages. **The permanent QR code never needs to change.**
 
-### Rollback
-If any issue occurs after deploying `/download`, roll back immediately in Cloudflare Dashboard → **Workers & Pages → shilphub → Deployments → `cdb47526` → Rollback to this deployment**.
+---
 
-### Future App Updates
-1. Bump `version:` in `pubspec.yaml` (e.g., `1.1.0+2`).
-2. Run `M:\Backups\ShilpHub\build_android_release.ps1` (reusing the same keystore!).
-3. Upload the new APKs to a new GitHub Release tag (e.g., `v1.1.0`) in `shilphub-downloads`.
-4. Update the version, size, checksums, and URLs in `web/download/index.html` and `download_screen.dart`, rebuild, and redeploy `build/web`. **The permanent QR code never needs to change.**
+## 6. Remaining Limitations
+
+- App is distributed via direct signed APK download (sideloaded — users allow *Install unknown apps* once) rather than Google Play Store.
+- One additional physical install test via the public QR code → `/download` link is recommended for user-side final sanity check (not claimed as performed by automation).
+- Supabase production Free Plan has no scheduled backups; keep periodic manual backups in `M:\Backups\ShilpHub\`.
