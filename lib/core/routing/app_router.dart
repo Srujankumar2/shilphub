@@ -62,14 +62,23 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       final path = state.uri.path;
       final isAdminPath =
           path == RoutePaths.admin || path.startsWith('/admin/');
-      if (isAdminPath &&
-          path != RoutePaths.adminAccessDenied &&
-          !ref.read(isAdminAuthorizedProvider)) {
-        return RoutePaths.adminAccessDenied;
+      final isLive = ref.read(isLiveMarketplaceProvider);
+      final authState = ref.read(authStateProvider);
+      final isAdminAuthorized = ref.read(isAdminAuthorizedProvider);
+
+      if (isAdminPath && path != RoutePaths.adminAccessDenied) {
+        // Hold on the loading gate while live auth + profiles + user_roles are
+        // still hydrating so legitimate Super Admins are never bounced to
+        // /admin/access-denied on cold load or hard refresh.
+        if (isLive && authState.isLoading) {
+          return null;
+        }
+        if (!isAdminAuthorized) {
+          return RoutePaths.adminAccessDenied;
+        }
       }
 
       // Enforce live role-based authorization on direct posting routes.
-      final isLive = ref.read(isLiveMarketplaceProvider);
       if (isLive) {
         final user = ref.read(authenticatedProfileProvider);
         final isActive = user != null && user.isActive;
@@ -256,14 +265,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: RoutePaths.admin,
         name: RouteNames.admin,
         parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) => const AdminDashboardScreen(),
+        builder: (context, state) =>
+            const _AdminAuthGate(child: AdminDashboardScreen()),
       ),
       GoRoute(
         path: RoutePaths.adminSectionPattern,
         name: RouteNames.adminSection,
         parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) =>
-            AdminDashboardScreen(sectionSlug: state.pathParameters['section']),
+        builder: (context, state) => _AdminAuthGate(
+          child: AdminDashboardScreen(
+            sectionSlug: state.pathParameters['section'],
+          ),
+        ),
       ),
     ],
     errorBuilder: (context, state) => Scaffold(
@@ -276,3 +289,26 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     ),
   );
 });
+
+/// Keeps protected Super Admin content strictly hidden while live auth/roles
+/// initialize or when authorization is absent.
+class _AdminAuthGate extends ConsumerWidget {
+  const _AdminAuthGate({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isLive = ref.watch(isLiveMarketplaceProvider);
+    final authState = ref.watch(authStateProvider);
+    final isAuthorized = ref.watch(isAdminAuthorizedProvider);
+
+    if (isLive && authState.isLoading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (!isAuthorized) {
+      return const AdminAccessDeniedScreen();
+    }
+    return child;
+  }
+}
