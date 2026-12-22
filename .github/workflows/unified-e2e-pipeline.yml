@@ -59,16 +59,19 @@ jobs:
           flutter analyze
           flutter test
 
-  # Stage 6-7: Android Emulator + Appium (nightly/manual only to save Actions minutes)
+  # Stage 6-7: Android Emulator + Appium readiness (manual-only)
   stage_06_to_07_mobile_appium:
     name: Stages 6-7 Android Emulator & Appium Readiness
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch'
     needs: stage_01_to_05_flutter_and_build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - name: KVM & Appium readiness check
-        run: echo "Configure KVM + Appium UiAutomator2 runner for full Domain A mobile execution."
+      - name: Verify KVM, Node.js, and Appium readiness
+        run: |
+          test -e /dev/kvm && echo "KVM available" || echo "KVM unavailable on this runner"
+          node --version
+          npx --yes appium@2.15.0 --version
 
   # Stage 8: SAST, Secret & Dependency Scanning
   stage_08_security_scans:

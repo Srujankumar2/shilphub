@@ -112,3 +112,41 @@ def test_inventory_contains_only_approved_modules_and_roles() -> None:
     assert len(inventory.AI_FEATURES) == 2
     assert len(inventory.PUBLIC_TABLES) == 17  # 16 public + 1 private
     assert len(inventory.STORAGE_BUCKETS) == 2
+
+
+@pytest.mark.framework
+@pytest.mark.smoke
+@pytest.mark.req("REQ-SEC-01")
+def test_staging_web_url_never_falls_back_to_production(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SHILPHUB_STAGING_URL", f"https://{STAGING_PROJECT_REF}.supabase.co")
+    monkeypatch.setenv("SHILPHUB_STAGING_PUBLISHABLE_KEY", "sb_publishable_test_only")
+    monkeypatch.delenv("SHILPHUB_STAGING_WEB_URL", raising=False)
+    env = load_environment(mode="staging")
+    assert "shilphub.pages.dev" not in env.website_url
+    assert env.website_url.startswith("http://127.0.0.1")
+
+
+@pytest.mark.framework
+@pytest.mark.smoke
+@pytest.mark.req("REQ-SEC-01")
+def test_staging_web_url_aborts_on_production_website(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SHILPHUB_STAGING_URL", f"https://{STAGING_PROJECT_REF}.supabase.co")
+    monkeypatch.setenv("SHILPHUB_STAGING_PUBLISHABLE_KEY", "sb_publishable_test_only")
+    monkeypatch.setenv("SHILPHUB_STAGING_WEB_URL", "https://shilphub.pages.dev")
+    with pytest.raises(SafetyViolationError, match="Production website URL"):
+        load_environment(mode="staging")
+
+
+@pytest.mark.framework
+@pytest.mark.smoke
+@pytest.mark.req("REQ-SEC-01")
+def test_staging_env_loads_accounts_from_ci_json_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SHILPHUB_STAGING_URL", f"https://{STAGING_PROJECT_REF}.supabase.co")
+    monkeypatch.setenv("SHILPHUB_STAGING_PUBLISHABLE_KEY", "sb_publishable_test_only")
+    monkeypatch.setenv(
+        "SHILPHUB_STAGING_ACCOUNTS_JSON",
+        '{"contractor":{"email":"ci-qa@example.invalid","password":"SyntheticPassword123!"}}',
+    )
+    env = load_environment(mode="staging")
+    assert "contractor" in env.accounts
+    assert env.accounts["contractor"].email == "ci-qa@example.invalid"

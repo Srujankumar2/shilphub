@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Execution mode (smoke default; high-load requires explicit approval)'
+        description: 'Execution mode (smoke 2 VUs default; low 10 VUs max — 100/200/500 VUs disabled without approval)'
         required: false
         default: 'smoke'
         type: choice
@@ -21,7 +21,7 @@ jobs:
   baseline_load_testing:
     name: Baseline Load Testing (Staging-only k6 / Latency)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - name: Checkout source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -32,15 +32,56 @@ jobs:
           python-version: '3.11'
           cache: 'pip'
 
-      - name: Install Python QA dependencies
-        run: python -m pip install -r qa_automation/requirements.txt
-
-      - name: Run Domain E staging performance scenarios (default smoke 1-5 VUs)
+      - name: Validate staging secrets (fail safely if missing)
         env:
           SHILPHUB_STAGING_URL: ${{ secrets.SHILPHUB_STAGING_URL }}
           SHILPHUB_STAGING_PUBLISHABLE_KEY: ${{ secrets.SHILPHUB_STAGING_PUBLISHABLE_KEY }}
         run: |
-          python qa_automation/run_all_tests.py --env=staging --suite=perf --output-dir=qa_automation/reports/load_testing
+          if [ -z "$SHILPHUB_STAGING_URL" ] || [ -z "$SHILPHUB_STAGING_PUBLISHABLE_KEY" ]; then
+            echo "ERROR: SHILPHUB_STAGING_URL and SHILPHUB_STAGING_PUBLISHABLE_KEY are required."
+            exit 1
+          fi
+          case "$SHILPHUB_STAGING_URL" in
+            *apmdfqjbyujecrvvyvco*) echo "Staging project verified." ;;
+            *) echo "ERROR: Refusing non-staging URL."; exit 1 ;;
+          esac
+
+      - name: Install Python QA dependencies
+        run: python -m pip install -r qa_automation/requirements.txt
+
+      - name: Install Grafana k6
+        run: |
+          sudo gpg -k || true
+          sudo gpg --no-default-keyring --keyring /usr/share/keyrings/k6-archive-keyring.gpg --keyserver hkp://keyserver.ubuntu.com:80 --recv-keys C5AD17C747E3415A3642D57D77C6C491D6AC1D69
+          echo "deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] https://dl.k6.io/deb stable main" | sudo tee /etc/apt/sources.list.d/k6.list
+          sudo apt-get update
+          sudo apt-get install -y k6
+          k6 version
+
+      - name: Execute staging k6 profile (${{ inputs.mode }})
+        env:
+          SHILPHUB_STAGING_URL: ${{ secrets.SHILPHUB_STAGING_URL }}
+          SHILPHUB_STAGING_PUBLISHABLE_KEY: ${{ secrets.SHILPHUB_STAGING_PUBLISHABLE_KEY }}
+        run: |
+          mkdir -p qa_automation/reports/load_testing
+          k6 run \
+            -e STAGING_URL="$SHILPHUB_STAGING_URL" \
+            -e PUBLISHABLE_KEY="$SHILPHUB_STAGING_PUBLISHABLE_KEY" \
+            -e PROFILE="${{ inputs.mode }}" \
+            --summary-export=qa_automation/reports/load_testing/k6-summary.json \
+            qa_automation/perf/shilphub_smoke.js
+
+      - name: Run Python Domain E staging latency checks
+        env:
+          SHILPHUB_STAGING_URL: ${{ secrets.SHILPHUB_STAGING_URL }}
+          SHILPHUB_STAGING_PUBLISHABLE_KEY: ${{ secrets.SHILPHUB_STAGING_PUBLISHABLE_KEY }}
+          SHILPHUB_STAGING_ACCOUNTS_JSON: ${{ secrets.SHILPHUB_STAGING_ACCOUNTS_JSON }}
+        run: |
+          if [ "${{ inputs.mode }}" = "smoke" ]; then
+            python qa_automation/run_all_tests.py --env=staging --suite=perf --output-dir=qa_automation/reports/load_testing
+          else
+            python qa_automation/run_all_tests.py --env=staging --suite=perf --output-dir=qa_automation/reports/load_testing
+          fi
 
       - name: Publish Step Summary
         if: always()

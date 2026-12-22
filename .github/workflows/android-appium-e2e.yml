@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Execution mode (smoke or full)'
+        description: 'Execution mode (smoke builds staging APK + static checks; full boots emulator + Appium)'
         required: false
         default: 'smoke'
         type: choice
@@ -21,7 +21,7 @@ jobs:
   android_appium_e2e:
     name: Android Appium E2E (UiAutomator2)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -44,16 +44,97 @@ jobs:
           python-version: '3.11'
           cache: 'pip'
 
-      - name: Install Python QA dependencies
-        run: python -m pip install -r qa_automation/requirements.txt
+      - name: Setup Node.js 20 (for Appium server)
+        if: inputs.mode == 'full'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '20'
 
-      - name: Collect & run Domain A mobile QA suite (staging-safe)
+      - name: Validate staging secrets (fail safely if missing)
+        env:
+          SHILPHUB_STAGING_URL: ${{ secrets.SHILPHUB_STAGING_URL }}
+          SHILPHUB_STAGING_PUBLISHABLE_KEY: ${{ secrets.SHILPHUB_STAGING_PUBLISHABLE_KEY }}
         run: |
-          if [ "${{ inputs.mode }}" = "smoke" ]; then
-            python qa_automation/run_all_tests.py --env=prod_readonly --suite=mobile --output-dir=qa_automation/reports/android_appium
-          else
-            python qa_automation/run_all_tests.py --env=staging --suite=mobile --output-dir=qa_automation/reports/android_appium
+          if [ -z "$SHILPHUB_STAGING_URL" ] || [ -z "$SHILPHUB_STAGING_PUBLISHABLE_KEY" ]; then
+            echo "ERROR: SHILPHUB_STAGING_URL and SHILPHUB_STAGING_PUBLISHABLE_KEY are required."
+            exit 1
           fi
+          case "$SHILPHUB_STAGING_URL" in
+            *apmdfqjbyujecrvvyvco*) echo "Staging project verified." ;;
+            *) echo "ERROR: Refusing non-staging URL."; exit 1 ;;
+          esac
+
+      - name: Install Python QA dependencies
+        run: |
+          python -m pip install -r qa_automation/requirements.txt
+          if [ "${{ inputs.mode }}" = "full" ]; then
+            python -m pip install -r qa_automation/requirements-optional.txt
+          fi
+
+      - name: Build staging-only Android debug APK
+        env:
+          SHILPHUB_STAGING_URL: ${{ secrets.SHILPHUB_STAGING_URL }}
+          SHILPHUB_STAGING_PUBLISHABLE_KEY: ${{ secrets.SHILPHUB_STAGING_PUBLISHABLE_KEY }}
+        run: |
+          flutter pub get
+          flutter build apk --debug \
+            --dart-define=APP_ENV=staging \
+            --dart-define=USE_MOCK_REPOSITORIES=false \
+            --dart-define=SUPABASE_URL="$SHILPHUB_STAGING_URL" \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY="$SHILPHUB_STAGING_PUBLISHABLE_KEY"
+
+      - name: Enable KVM permissions (full mode)
+        if: inputs.mode == 'full'
+        run: |
+          if [ -e /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm || true
+          else
+            echo "ERROR: /dev/kvm unavailable on runner; cannot boot hardware-accelerated Android emulator."
+            exit 1
+          fi
+
+      - name: Install Appium & UiAutomator2 driver (full mode)
+        if: inputs.mode == 'full'
+        run: |
+          npm install -g appium@2.15.0
+          appium driver install uiautomator2
+          appium --version
+
+      - name: Run smoke mobile QA checks
+        if: inputs.mode == 'smoke'
+        env:
+          SHILPHUB_STAGING_URL: ${{ secrets.SHILPHUB_STAGING_URL }}
+          SHILPHUB_STAGING_PUBLISHABLE_KEY: ${{ secrets.SHILPHUB_STAGING_PUBLISHABLE_KEY }}
+          SHILPHUB_STAGING_ACCOUNTS_JSON: ${{ secrets.SHILPHUB_STAGING_ACCOUNTS_JSON }}
+        run: |
+          python qa_automation/run_all_tests.py --env=staging --suite=mobile --output-dir=qa_automation/reports/android_appium
+
+      - name: Boot Android emulator, install staging APK, start Appium & run suite (full mode)
+        if: inputs.mode == 'full'
+        uses: reactivecircus/android-emulator-runner@d007f4a07f85b812708f6d2c15b384724e6bb57e # v2.34.0
+        env:
+          SHILPHUB_STAGING_URL: ${{ secrets.SHILPHUB_STAGING_URL }}
+          SHILPHUB_STAGING_PUBLISHABLE_KEY: ${{ secrets.SHILPHUB_STAGING_PUBLISHABLE_KEY }}
+          SHILPHUB_STAGING_ACCOUNTS_JSON: ${{ secrets.SHILPHUB_STAGING_ACCOUNTS_JSON }}
+          SHILPHUB_APPIUM_URL: http://127.0.0.1:4723
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: |
+            adb wait-for-device
+            adb install -r build/app/outputs/flutter-apk/app-debug.apk
+            nohup appium --address 127.0.0.1 --port 4723 --log /tmp/appium.log > /tmp/appium_stdout.log 2>&1 &
+            for i in $(seq 1 30); do
+              if curl -fsS http://127.0.0.1:4723/status >/dev/null; then
+                echo "Appium server ready."
+                break
+              fi
+              sleep 2
+            done
+            curl -fsS http://127.0.0.1:4723/status
+            python qa_automation/run_all_tests.py --env=staging --suite=mobile --output-dir=qa_automation/reports/android_appium
 
       - name: Publish Step Summary
         if: always()
@@ -67,5 +148,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: android-appium-e2e-reports
-          path: qa_automation/reports/android_appium/
+          path: |
+            qa_automation/reports/android_appium/
+            /tmp/appium.log
           retention-days: 30
