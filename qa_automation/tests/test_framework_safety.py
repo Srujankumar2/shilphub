@@ -40,6 +40,7 @@ def test_staging_env_blocks_production_mutation_guard() -> None:
 @pytest.mark.req("REQ-SEC-01")
 def test_staging_env_aborts_on_prod_url_override(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SHILPHUB_STAGING_URL", f"https://{PROD_PROJECT_REF}.supabase.co")
+    monkeypatch.setenv("SHILPHUB_STAGING_PUBLISHABLE_KEY", "sb_publishable_test_only")
     with pytest.raises(SafetyViolationError, match="Production project ref"):
         load_environment(mode="staging")
 
@@ -49,6 +50,7 @@ def test_staging_env_aborts_on_prod_url_override(monkeypatch: pytest.MonkeyPatch
 @pytest.mark.req("REQ-SEC-01")
 def test_staging_env_aborts_on_legacy_url_override(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SHILPHUB_STAGING_URL", f"https://{LEGACY_PROJECT_REF}.supabase.co")
+    monkeypatch.setenv("SHILPHUB_STAGING_PUBLISHABLE_KEY", "sb_publishable_test_only")
     with pytest.raises(SafetyViolationError, match="Legacy project ref"):
         load_environment(mode="staging")
 
@@ -178,3 +180,18 @@ def test_public_sanitizer_fails_closed_on_secret() -> None:
 
     with pytest.raises(RuntimeError, match="fail-closed"):
         scan_text_for_secrets("leak=sb_secret_abcdefghijklmnop", "index.html")
+
+
+@pytest.mark.framework
+@pytest.mark.smoke
+@pytest.mark.req("REQ-SEC-01")
+def test_staging_env_fails_safely_when_config_missing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    import qa_automation.config.settings as settings_mod
+
+    monkeypatch.setattr(settings_mod, "PROJECT_ROOT", tmp_path)
+    monkeypatch.delenv("SHILPHUB_STAGING_URL", raising=False)
+    monkeypatch.delenv("SHILPHUB_STAGING_PUBLISHABLE_KEY", raising=False)
+    with pytest.raises(SafetyViolationError, match="Staging configuration missing"):
+        load_environment(mode="staging")
