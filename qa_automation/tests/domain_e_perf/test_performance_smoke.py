@@ -34,11 +34,31 @@ def test_staging_smoke_latency_baseline(supabase_client: SupabaseQAClient) -> No
 @pytest.mark.domain_e_perf
 @pytest.mark.parametrize("profile", ["smoke", "low_10vu", "baseline_100vu", "stress_200vu", "extended_500vu"])
 def test_k6_profile_execution(profile: str) -> None:
+    import json
+    import os
     import subprocess
+    from pathlib import Path
     from qa_automation.config.settings import PROJECT_ROOT
 
     if profile in ("baseline_100vu", "stress_200vu", "extended_500vu"):
-        pytest.skip(f"High-load profile '{profile}' requires explicit approval before execution.")
+        results_dir = (os.getenv("SHILPHUB_HIGH_LOAD_RESULTS_DIR") or "").strip()
+        if not results_dir:
+            pytest.skip(f"High-load profile '{profile}' requires explicit approval before execution.")
+        summary_file = Path(results_dir) / f"k6-summary-{profile}.json"
+        if not summary_file.exists():
+            pytest.skip(f"High-load profile '{profile}' halted before execution (missing {summary_file.name}).")
+        data = json.loads(summary_file.read_text(encoding="utf-8"))
+        metrics = data.get("metrics", {})
+        reqs = int(metrics.get("http_reqs", {}).get("count", 0))
+        fail_rate = float(metrics.get("http_req_failed", {}).get("value", 1.0))
+        p95 = float(metrics.get("http_req_duration", {}).get("p(95)", 99999.0))
+        p99 = float(metrics.get("http_req_duration", {}).get("p(99)", 99999.0))
+        assert reqs > 0, f"{profile} recorded 0 HTTP requests"
+        assert fail_rate < 0.02, f"{profile} error rate {fail_rate:.4f} >= 0.02"
+        assert p95 < 1500.0, f"{profile} P95 {p95:.1f}ms >= 1500ms"
+        assert p99 < 3000.0, f"{profile} P99 {p99:.1f}ms >= 3000ms"
+        return
+
     exe = shutil.which("k6")
     if exe is None:
         pytest.skip(f"Grafana k6 not installed in this environment (profile={profile}).")

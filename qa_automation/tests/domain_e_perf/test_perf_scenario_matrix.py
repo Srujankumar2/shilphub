@@ -80,8 +80,26 @@ def test_staging_geo_rpc_latency_sla(supabase_client: SupabaseQAClient, rpc_name
 @pytest.mark.parametrize("scenario", _K6_SCENARIOS)
 @pytest.mark.parametrize("profile", _K6_PROFILES)
 def test_k6_scenario_profile_matrix(scenario: str, profile: str) -> None:
+    import json
+    import os
+    from pathlib import Path
+
     if profile in ("baseline_100vu", "stress_200vu", "extended_500vu"):
-        pytest.skip(f"High-load profile '{profile}' requires explicit approval before execution ({scenario}).")
+        results_dir = (os.getenv("SHILPHUB_HIGH_LOAD_RESULTS_DIR") or "").strip()
+        if not results_dir:
+            pytest.skip(f"High-load profile '{profile}' requires explicit approval before execution ({scenario}).")
+        summary_file = Path(results_dir) / f"k6-summary-{profile}.json"
+        if not summary_file.exists():
+            pytest.skip(f"High-load profile '{profile}' halted before execution ({scenario}).")
+        metrics = json.loads(summary_file.read_text(encoding="utf-8")).get("metrics", {})
+        cnt = int(metrics.get(f"scn_{scenario}_count", {}).get("count", 0))
+        err = float(metrics.get(f"scn_{scenario}_err", {}).get("value", 1.0))
+        p95 = float(metrics.get(f"scn_{scenario}_dur", {}).get("p(95)", 99999.0))
+        assert cnt > 0, f"{profile}/{scenario} executed 0 real HTTP requests"
+        assert err < 0.02, f"{profile}/{scenario} error rate {err:.4f} >= 0.02"
+        assert p95 < 1500.0, f"{profile}/{scenario} P95 {p95:.1f}ms >= 1500ms"
+        return
+
     if shutil.which("k6") is None:
         pytest.skip(f"Grafana k6 not installed in this environment ({scenario} [{profile}]).")
     from qa_automation.config.settings import PROJECT_ROOT
