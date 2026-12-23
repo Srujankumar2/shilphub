@@ -1,7 +1,10 @@
-"""Workflow 3 — Real Headless Chrome Selenium Web Checks (against runner-hosted staging Flutter Web).
+"""Workflow 3 — Real Cross-Browser Web Checks (Chrome via Selenium + Firefox & WebKit via Playwright).
 
-Every executed test drives a real Chrome WebDriver instance against SHILPHUB_STAGING_WEB_URL
-(default http://127.0.0.1:4173). Non-installed browsers (firefox/webkit) skip cleanly.
+Every executed test drives a real headless browser engine against SHILPHUB_STAGING_WEB_URL
+(default http://127.0.0.1:4173):
+  - chromium: Selenium headless Chrome WebDriver (preserved)
+  - firefox:  Playwright headless Firefox
+  - webkit:   Playwright headless WebKit (WebKit engine coverage on Ubuntu; NOT native Safari certification)
 """
 
 from __future__ import annotations
@@ -60,7 +63,7 @@ def _staging_web_reachable() -> bool:
 
 @pytest.fixture(scope="module")
 def chrome_driver() -> Any:
-    selenium = pytest.importorskip("selenium", reason="Selenium not installed locally.")
+    pytest.importorskip("selenium", reason="Selenium not installed locally.")
     if not _staging_web_reachable():
         pytest.skip(f"Staging web server not running at {_STAGING_WEB}.")
     from selenium import webdriver
@@ -76,6 +79,39 @@ def chrome_driver() -> Any:
     driver.set_page_load_timeout(20)
     yield driver
     driver.quit()
+
+
+@pytest.fixture(scope="module")
+def playwright_pages() -> Any:
+    """Lazy module-scoped Playwright browser pool for Firefox and WebKit (Ubuntu Linux)."""
+    pw_mod = pytest.importorskip("playwright.sync_api", reason="Playwright not installed locally.")
+    if not _staging_web_reachable():
+        pytest.skip(f"Staging web server not running at {_STAGING_WEB}.")
+    pw = pw_mod.sync_playwright().start()
+    browsers: dict[str, Any] = {}
+    pages: dict[str, Any] = {}
+
+    def _get_page(name: str) -> Any:
+        if name not in pages:
+            launcher = getattr(pw, name)
+            browser = launcher.launch(headless=True)
+            context = browser.new_context(viewport={"width": 1440, "height": 900})
+            page = context.new_page()
+            page.set_default_timeout(20000)
+            browsers[name] = browser
+            pages[name] = page
+        return pages[name]
+
+    yield _get_page
+    for b in browsers.values():
+        try:
+            b.close()
+        except Exception:
+            pass
+    try:
+        pw.stop()
+    except Exception:
+        pass
 
 
 @pytest.mark.domain_b_web
@@ -98,15 +134,29 @@ def test_live_web_security_headers_and_https(route: str) -> None:
 @pytest.mark.parametrize("module", CORE_MODULES)
 @pytest.mark.parametrize("viewport", list(_VIEWPORTS.keys()))
 @pytest.mark.parametrize("browser", _BROWSERS)
-def test_selenium_module_responsive_cross_browser(chrome_driver: Any, module: str, viewport: str, browser: str) -> None:
-    if browser != "chromium":
-        pytest.skip(f"Browser '{browser}' driver not configured on runner.")
+def test_selenium_module_responsive_cross_browser(
+    request: pytest.FixtureRequest, module: str, viewport: str, browser: str
+) -> None:
     w, h = _VIEWPORTS[viewport]
-    chrome_driver.set_window_size(w, h)
-    chrome_driver.get(f"{_STAGING_WEB}/{module.lower()}")
-    assert chrome_driver.title is not None and len(chrome_driver.title) > 0
-    overflow = chrome_driver.execute_script("return document.documentElement.scrollWidth > window.innerWidth + 2;")
-    assert not overflow, f"Horizontal overflow on /{module.lower()} @ {viewport}"
+    url = f"{_STAGING_WEB}/{module.lower()}"
+    if browser == "chromium":
+        driver = request.getfixturevalue("chrome_driver")
+        driver.set_window_size(w, h)
+        driver.get(url)
+        assert driver.title is not None and len(driver.title) > 0
+        overflow = driver.execute_script("return document.documentElement.scrollWidth > window.innerWidth + 2;")
+        assert not overflow, f"Horizontal overflow on /{module.lower()} @ {viewport} (chromium)"
+    else:
+        # 'webkit' represents WebKit engine coverage on Ubuntu Linux, NOT native Safari certification.
+        get_page = request.getfixturevalue("playwright_pages")
+        page = get_page(browser)
+        page.set_viewport_size({"width": w, "height": h})
+        resp = page.goto(url, wait_until="domcontentloaded")
+        assert resp is not None and resp.status == 200, f"HTTP error on {url} ({browser})"
+        title = page.title()
+        assert title is not None and len(title.strip()) > 0, f"Empty title on {url} ({browser})"
+        overflow = page.evaluate("() => document.documentElement.scrollWidth > window.innerWidth + 2")
+        assert not overflow, f"Horizontal overflow on /{module.lower()} @ {viewport} ({browser})"
 
 
 @pytest.mark.domain_b_web

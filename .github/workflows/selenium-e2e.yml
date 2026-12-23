@@ -52,10 +52,11 @@ jobs:
             *) echo "ERROR: Refusing non-staging URL."; exit 1 ;;
           esac
 
-      - name: Install Python QA & Selenium dependencies
+      - name: Install Python QA, Selenium & Playwright cross-browser dependencies
         run: |
           python -m pip install -r qa_automation/requirements.txt
-          python -m pip install selenium==4.28.1
+          python -m pip install selenium==4.28.1 playwright==1.50.0
+          python -m playwright install --with-deps chromium firefox webkit
 
       - name: Build runner-hosted staging Flutter Web app
         env:

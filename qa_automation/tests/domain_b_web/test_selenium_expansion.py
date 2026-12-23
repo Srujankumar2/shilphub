@@ -63,7 +63,7 @@ def chrome_driver_ux() -> Any:
 
 @pytest.mark.domain_b_web
 @pytest.mark.req("REQ-MOD-01")
-@pytest.mark.parametrize("case_name,route", _EXTRA_WEB_CASES)
+@pytest.mark.parametrize("case_name,route", _EXTRA_WEB_CASES, ids=[c[0] for c in _EXTRA_WEB_CASES])
 def test_selenium_web_ux_and_navigation(chrome_driver_ux: Any, case_name: str, route: str) -> None:
     """19 real Chrome navigation/load/DOM checks against staging Flutter Web."""
     chrome_driver_ux.get(f"{_STAGING_WEB}{route}")

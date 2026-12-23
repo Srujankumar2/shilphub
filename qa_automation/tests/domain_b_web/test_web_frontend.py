@@ -95,8 +95,31 @@ def test_local_qr_distribution_assets_exist() -> None:
 @pytest.mark.req("REQ-MOD-01")
 @pytest.mark.parametrize("browser", ["chromium", "firefox", "webkit"])
 def test_cross_browser_playwright_suite_availability(browser: str) -> None:
-    pytest.importorskip(
-        "playwright",
-        reason=f"Python playwright optional package not installed locally ({browser} runs via e2e/ Node Playwright & CI).",
+    """Launch real headless Playwright browser against staging Flutter Web.
+
+    Note: 'webkit' provides WebKit engine coverage on Ubuntu Linux, not native Safari certification.
+    """
+    import os
+
+    pw_mod = pytest.importorskip(
+        "playwright.sync_api",
+        reason=f"Python playwright optional package not installed locally ({browser} runs in CI).",
     )
-    pytest.skip(f"Use e2e/playwright.config.ts or CI Stage 11 for {browser} UI tests.")
+    staging_web = os.getenv("SHILPHUB_STAGING_WEB_URL", "http://127.0.0.1:4173").rstrip("/")
+    try:
+        with httpx.Client(timeout=2.0) as client:
+            if client.get(f"{staging_web}/").status_code != 200:
+                pytest.skip(f"Staging web server not returning 200 at {staging_web}.")
+    except Exception:
+        pytest.skip(f"Staging web server not running at {staging_web}.")
+
+    with pw_mod.sync_playwright() as pw:
+        b = getattr(pw, browser).launch(headless=True)
+        try:
+            page = b.new_page(viewport={"width": 1280, "height": 800})
+            resp = page.goto(f"{staging_web}/", wait_until="domcontentloaded", timeout=20000)
+            assert resp is not None and resp.status == 200
+            assert page.evaluate("() => document.readyState") in ("interactive", "complete")
+            assert len((page.title() or "").strip()) > 0
+        finally:
+            b.close()

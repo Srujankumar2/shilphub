@@ -114,8 +114,17 @@ def test_release_apk_aot_targets_production_only() -> None:
         "network_interruption_recovery",
     ],
 )
-def test_appium_live_android_ui(scenario: str) -> None:
-    """Requires Appium server + connected Android device/emulator (see CI stage 6-7)."""
-    if shutil.which("appium") is None:
-        pytest.skip(f"Appium server not installed locally (skipped: {scenario}).")
-    pytest.skip(f"No Appium session configured locally (skipped: {scenario}).")
+def test_appium_live_android_ui(android_page, scenario: str) -> None:
+    """Verify live ShilpHub staging APK rendered via Appium UiAutomator2 + ADB."""
+    node_count = android_page.assert_ui_tree_rendered()
+    assert node_count >= 2, f"UiAutomator2 returned empty hierarchy for {scenario}"
+    if "location_permission" in scenario:
+        dump = android_page.get_package_dump()
+        assert "ACCESS_COARSE_LOCATION" in dump
+        assert "ACCESS_FINE_LOCATION" in dump
+        assert "ACCESS_BACKGROUND_LOCATION" not in dump
+    elif "network_interruption" in scenario:
+        assert android_page.has_network_connectivity()
+    elif "session" in scenario:
+        pkg = android_page.background_and_resume(1)
+        assert pkg == "com.shilphub.shilphub"

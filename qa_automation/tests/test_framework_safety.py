@@ -280,3 +280,25 @@ def test_html_report_escapes_xss_payloads(tmp_path) -> None:
     html = (tmp_path / "index.html").read_text(encoding="utf-8")
     assert "<script>alert('xss')</script>" not in html
     assert "&lt;script&gt;alert(&#39;xss&#39;)&lt;/script&gt;" in html
+
+
+@pytest.mark.framework
+@pytest.mark.smoke
+@pytest.mark.req("REQ-SEC-01")
+def test_consolidator_deduplicates_renamed_selenium_nodeids() -> None:
+    from qa_automation.reporting.consolidate_cloud_and_local import _merge_record, canonicalize_nodeid
+
+    old_id = "qa_automation/tests/domain_b_web/test_selenium_expansion.py::test_selenium_web_ux_and_navigation[home_tagline_visible]"
+    new_id = "qa_automation/tests/domain_b_web/test_selenium_expansion.py::test_selenium_web_ux_and_navigation[home_tagline_visible-/]"
+    assert canonicalize_nodeid(new_id) == old_id
+
+    merged: dict[str, dict[str, object]] = {}
+    aliases: list[dict[str, object]] = []
+    _merge_record(merged, {"evidence_ref": old_id, "test_id": "old", "status": "SKIPPED"}, "local", aliases)
+    _merge_record(merged, {"evidence_ref": new_id, "test_id": "new", "status": "PASSED"}, "cloud:51325672791", aliases)
+
+    assert len(merged) == 1
+    assert merged[old_id]["status"] == "PASSED"
+    assert len(aliases) == 1
+    assert aliases[0]["original_nodeid"] == new_id
+    assert aliases[0]["canonical_nodeid"] == old_id
