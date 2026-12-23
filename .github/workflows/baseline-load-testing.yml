@@ -83,7 +83,7 @@ jobs:
           SHILPHUB_STAGING_PUBLISHABLE_KEY: ${{ secrets.SHILPHUB_STAGING_PUBLISHABLE_KEY }}
           SHILPHUB_STAGING_ACCOUNTS_JSON: ${{ secrets.SHILPHUB_STAGING_ACCOUNTS_JSON }}
         run: |
-          python qa_automation/run_all_tests.py --env=staging --suite=perf --mode="${{ inputs.mode }}" --min-coverage=60 --output-dir=qa_automation/reports/load_testing
+          python qa_automation/run_all_tests.py --env=staging --suite=perf --mode=full --min-coverage=60 --output-dir=qa_automation/reports/load_testing
 
       - name: Publish Step Summary (including k6 HTTP metrics)
         if: always()
