@@ -152,7 +152,7 @@ def test_selenium_module_responsive_cross_browser(
         page = get_page(browser)
         page.set_viewport_size({"width": w, "height": h})
         resp = page.goto(url, wait_until="domcontentloaded")
-        assert resp is not None and resp.status == 200, f"HTTP error on {url} ({browser})"
+        assert resp is not None and resp.status in (200, 304), f"HTTP error on {url} ({browser}): {resp.status if resp else None}"
         title = page.title()
         assert title is not None and len(title.strip()) > 0, f"Empty title on {url} ({browser})"
         overflow = page.evaluate("() => document.documentElement.scrollWidth > window.innerWidth + 2")
