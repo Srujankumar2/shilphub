@@ -302,3 +302,166 @@ def test_consolidator_deduplicates_renamed_selenium_nodeids() -> None:
     assert len(aliases) == 1
     assert aliases[0]["original_nodeid"] == new_id
     assert aliases[0]["canonical_nodeid"] == old_id
+
+
+@pytest.mark.framework
+@pytest.mark.smoke
+@pytest.mark.req("REQ-SEC-01")
+def test_publish_gate_allows_trusted_successful_main_workflow_run() -> None:
+    from qa_automation.reporting.publish_gate import TRUSTED_WORKFLOW_NAME, evaluate_publish_decision
+
+    res = evaluate_publish_decision(
+        event_name="workflow_run",
+        repository="Srujankumar2/shilphub",
+        workflow_name=TRUSTED_WORKFLOW_NAME,
+        head_branch="main",
+        conclusion="success",
+        head_sha="3d0945c1234567890",
+        provenance_ok=True,
+    )
+    assert res["allow_publish"] is True
+    assert res["mode"] == "auto_publish"
+
+
+@pytest.mark.framework
+@pytest.mark.smoke
+@pytest.mark.req("REQ-SEC-01")
+def test_publish_gate_blocks_failed_or_untrusted_workflow_run() -> None:
+    from qa_automation.reporting.publish_gate import TRUSTED_WORKFLOW_NAME, evaluate_publish_decision
+
+    failed = evaluate_publish_decision(
+        event_name="workflow_run",
+        repository="Srujankumar2/shilphub",
+        workflow_name=TRUSTED_WORKFLOW_NAME,
+        head_branch="main",
+        conclusion="failure",
+        head_sha="3d0945c",
+    )
+    assert failed["allow_publish"] is False
+    untrusted_branch = evaluate_publish_decision(
+        event_name="workflow_run",
+        repository="Srujankumar2/shilphub",
+        workflow_name=TRUSTED_WORKFLOW_NAME,
+        head_branch="feature/untrusted",
+        conclusion="success",
+        head_sha="3d0945c",
+    )
+    assert untrusted_branch["allow_publish"] is False
+    untrusted_repo = evaluate_publish_decision(
+        event_name="workflow_run",
+        repository="attacker/fork",
+        workflow_name=TRUSTED_WORKFLOW_NAME,
+        head_branch="main",
+        conclusion="success",
+        head_sha="3d0945c",
+    )
+    assert untrusted_repo["allow_publish"] is False
+
+
+@pytest.mark.framework
+@pytest.mark.smoke
+@pytest.mark.req("REQ-SEC-01")
+def test_publish_gate_manual_dry_run_default_and_explicit_publish() -> None:
+    from qa_automation.reporting.publish_gate import evaluate_publish_decision
+
+    dry = evaluate_publish_decision(
+        event_name="workflow_dispatch",
+        repository="Srujankumar2/shilphub",
+        publish_input="false",
+        provenance_ok=True,
+    )
+    assert dry["allow_publish"] is False
+    assert dry["mode"] == "manual_dry_run"
+
+    manual = evaluate_publish_decision(
+        event_name="workflow_dispatch",
+        repository="Srujankumar2/shilphub",
+        publish_input="true",
+        provenance_ok=True,
+    )
+    assert manual["allow_publish"] is True
+    assert manual["mode"] == "manual_publish"
+
+    blocked_prov = evaluate_publish_decision(
+        event_name="workflow_dispatch",
+        repository="Srujankumar2/shilphub",
+        publish_input="true",
+        provenance_ok=False,
+    )
+    assert blocked_prov["allow_publish"] is False
+
+
+@pytest.mark.framework
+@pytest.mark.smoke
+@pytest.mark.req("REQ-SEC-01")
+def test_provenance_refuses_older_success_over_newer_failure() -> None:
+    from datetime import datetime, timezone
+    from qa_automation.reporting.publish_gate import validate_artifact_provenance
+
+    now = datetime(2026, 12, 23, 15, 0, tzinfo=timezone.utc)
+    res = validate_artifact_provenance(
+        workflow_file="selenium-e2e.yml",
+        latest_run={"databaseId": 200, "conclusion": "failure", "headSha": "bbb", "createdAt": "2026-12-23T14:00:00Z"},
+        latest_success_run={"databaseId": 100, "conclusion": "success", "headSha": "aaa", "createdAt": "2026-12-23T12:00:00Z"},
+        now_utc=now,
+    )
+    assert res["status"] == "blocked"
+    assert res["allow_download"] is False
+    assert "older successful run" in res["reason"]
+
+
+@pytest.mark.framework
+@pytest.mark.smoke
+@pytest.mark.req("REQ-SEC-01")
+def test_provenance_blocks_missing_and_stale_artifacts() -> None:
+    from datetime import datetime, timezone
+    from qa_automation.reporting.publish_gate import validate_artifact_provenance
+
+    now = datetime(2026, 12, 23, 15, 0, tzinfo=timezone.utc)
+    missing = validate_artifact_provenance(
+        workflow_file="android-appium-e2e.yml",
+        latest_run=None,
+        latest_success_run=None,
+        now_utc=now,
+    )
+    assert missing["status"] == "blocked"
+    assert missing["allow_download"] is False
+
+    stale = validate_artifact_provenance(
+        workflow_file="baseline-load-testing.yml",
+        latest_run={"databaseId": 50, "conclusion": "success", "headSha": "oldsha", "createdAt": "2026-11-01T00:00:00Z"},
+        latest_success_run={"databaseId": 50, "conclusion": "success", "headSha": "oldsha", "createdAt": "2026-11-01T00:00:00Z"},
+        max_age_days=14,
+        now_utc=now,
+    )
+    assert stale["status"] == "blocked"
+    assert "stale" in stale["reason"]
+
+
+@pytest.mark.framework
+@pytest.mark.smoke
+@pytest.mark.req("REQ-SEC-01")
+def test_provenance_distinguishes_fresh_vs_historical_evidence() -> None:
+    from datetime import datetime, timezone
+    from qa_automation.reporting.publish_gate import validate_artifact_provenance
+
+    now = datetime(2026, 12, 23, 15, 0, tzinfo=timezone.utc)
+    fresh = validate_artifact_provenance(
+        workflow_file="selenium-e2e.yml",
+        latest_run={"databaseId": 300, "conclusion": "success", "headSha": "abc123", "createdAt": "2026-12-23T14:00:00Z"},
+        latest_success_run={"databaseId": 300, "conclusion": "success", "headSha": "abc123", "createdAt": "2026-12-23T14:00:00Z"},
+        expected_sha="abc123",
+        now_utc=now,
+    )
+    assert fresh["status"] == "fresh"
+    assert fresh["allow_download"] is True
+
+    hist = validate_artifact_provenance(
+        workflow_file="baseline-load-testing.yml",
+        latest_run={"databaseId": 299, "conclusion": "success", "headSha": "other99", "createdAt": "2026-12-23T13:00:00Z"},
+        latest_success_run={"databaseId": 299, "conclusion": "success", "headSha": "other99", "createdAt": "2026-12-23T13:00:00Z"},
+        expected_sha="abc123",
+        now_utc=now,
+    )
+    assert hist["status"] == "historical"
+    assert hist["allow_download"] is True
