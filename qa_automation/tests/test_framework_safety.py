@@ -195,3 +195,56 @@ def test_staging_env_fails_safely_when_config_missing(
     monkeypatch.delenv("SHILPHUB_STAGING_PUBLISHABLE_KEY", raising=False)
     with pytest.raises(SafetyViolationError, match="Staging configuration missing"):
         load_environment(mode="staging")
+
+
+@pytest.mark.framework
+@pytest.mark.smoke
+@pytest.mark.req("REQ-SEC-01")
+def test_completeness_gate_rejects_safety_only_report(tmp_path) -> None:
+    import json
+    from qa_automation.reporting.sanitize_for_pages import validate_completeness
+
+    p = tmp_path / "execution-results.json"
+    rows = [{"test_id": f"t{i}", "domain": "Framework", "status": "PASSED"} for i in range(14)]
+    p.write_text(json.dumps({"results": rows}), encoding="utf-8")
+    with pytest.raises(RuntimeError, match="minimum required"):
+        validate_completeness(p, min_inventory=1200)
+
+
+@pytest.mark.framework
+@pytest.mark.smoke
+@pytest.mark.req("REQ-SEC-01")
+def test_completeness_gate_rejects_missing_primary_domain(tmp_path) -> None:
+    import json
+    from qa_automation.reporting.sanitize_for_pages import validate_completeness
+
+    p = tmp_path / "execution-results.json"
+    rows = [{"test_id": f"t{i}", "domain": "Domain B - Web", "status": "PASSED"} for i in range(1200)]
+    p.write_text(json.dumps({"results": rows}), encoding="utf-8")
+    with pytest.raises(RuntimeError, match="Missing required workflow domain"):
+        validate_completeness(p, min_inventory=1200)
+
+
+@pytest.mark.framework
+@pytest.mark.smoke
+@pytest.mark.req("REQ-SEC-01")
+def test_completeness_gate_accepts_full_four_domain_report(tmp_path) -> None:
+    import json
+    from qa_automation.reporting.sanitize_for_pages import validate_completeness
+
+    p = tmp_path / "execution-results.json"
+    domains = ["Domain A - Mobile", "Domain B - Web", "Domain D - Security", "Domain E - Performance"]
+    rows = [{"test_id": f"t{i}", "domain": domains[i % 4], "status": "PASSED"} for i in range(1200)]
+    p.write_text(json.dumps({"results": rows}), encoding="utf-8")
+    info = validate_completeness(p, min_inventory=1200)
+    assert info["total_records"] == 1200
+
+
+@pytest.mark.framework
+@pytest.mark.smoke
+@pytest.mark.req("REQ-SEC-01")
+def test_completeness_gate_fails_on_missing_file(tmp_path) -> None:
+    from qa_automation.reporting.sanitize_for_pages import validate_completeness
+
+    with pytest.raises(RuntimeError, match="Missing execution results file"):
+        validate_completeness(tmp_path / "does-not-exist.json", min_inventory=1200)
