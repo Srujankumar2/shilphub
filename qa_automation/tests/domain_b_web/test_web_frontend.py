@@ -65,9 +65,38 @@ def test_live_qr_svg_and_png_assets_served() -> None:
 @pytest.mark.prod_readonly
 @pytest.mark.req("REQ-DIST-01")
 def test_github_public_release_has_five_assets_and_no_staging() -> None:
-    with httpx.Client(timeout=15.0, headers={"User-Agent": "ShilpHub-QA/1.0"}) as client:
-        resp = client.get(GITHUB_DOWNLOADS_API)
-    assert resp.status_code == 200
+    import os
+    import time
+
+    headers: dict[str, str] = {
+        "User-Agent": "ShilpHub-QA/1.0",
+        "Accept": "application/vnd.github+json",
+    }
+    gh_token = (os.getenv("GITHUB_TOKEN") or "").strip()
+    if gh_token:
+        headers["Authorization"] = f"Bearer {gh_token}"
+
+    resp: httpx.Response | None = None
+    with httpx.Client(timeout=15.0) as client:
+        for attempt in range(3):
+            resp = client.get(GITHUB_DOWNLOADS_API, headers=headers)
+            is_rate_limit = resp.status_code in (403, 429) and (
+                resp.headers.get("x-ratelimit-remaining") == "0"
+                or "rate limit" in resp.text.lower()
+                or resp.status_code == 429
+            )
+            if (is_rate_limit or resp.status_code >= 500) and attempt < 2:
+                retry_after = resp.headers.get("retry-after", "")
+                delay = min(int(retry_after), 10) if retry_after.isdigit() else (2 ** (attempt + 1))
+                time.sleep(delay)
+                continue
+            break
+
+    assert resp is not None
+    assert resp.status_code == 200, (
+        f"GitHub release API returned HTTP {resp.status_code} "
+        f"(x-ratelimit-remaining={resp.headers.get('x-ratelimit-remaining', 'unknown')})"
+    )
     data = resp.json()
     names = {a["name"] for a in data.get("assets", [])}
     expected = {

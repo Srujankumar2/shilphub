@@ -78,6 +78,7 @@ jobs:
           SHILPHUB_STAGING_PUBLISHABLE_KEY: ${{ secrets.SHILPHUB_STAGING_PUBLISHABLE_KEY }}
           SHILPHUB_STAGING_WEB_URL: http://127.0.0.1:4173
           SHILPHUB_STAGING_ACCOUNTS_JSON: ${{ secrets.SHILPHUB_STAGING_ACCOUNTS_JSON }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           nohup python qa_automation/serve_staging_spa.py build/web 4173 > /tmp/staging_web.log 2>&1 &
           for i in $(seq 1 20); do
