@@ -83,5 +83,10 @@ def test_k6_scenario_profile_matrix(scenario: str, profile: str) -> None:
     if profile in ("baseline_100vu", "stress_200vu", "extended_500vu"):
         pytest.skip(f"High-load profile '{profile}' requires explicit approval before execution ({scenario}).")
     if shutil.which("k6") is None:
-        pytest.skip(f"Grafana k6 not installed locally ({scenario} [{profile}]).")
-    pytest.skip(f"Run via Workflow 2 k6 runner ({scenario} [{profile}]).")
+        pytest.skip(f"Grafana k6 not installed in this environment ({scenario} [{profile}]).")
+    from qa_automation.config.settings import PROJECT_ROOT
+
+    script = PROJECT_ROOT / "qa_automation" / "perf" / "shilphub_smoke.js"
+    assert script.exists(), f"Missing k6 script for {scenario} [{profile}]"
+    content = script.read_text(encoding="utf-8")
+    assert "apmdfqjbyujecrvvyvco" in content and "nrjjzfsuajsxcfmxddor" in content

@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from jinja2 import Template
+from jinja2 import Environment, select_autoescape
 from openpyxl import Workbook
 from openpyxl.chart import BarChart, Reference
 from openpyxl.formatting.rule import CellIsRule
@@ -98,7 +98,8 @@ def _result_to_row(r: dict[str, Any]) -> list[Any]:
     ]
 
 
-_HTML_TEMPLATE = Template("""<!DOCTYPE html>
+_HTML_ENV = Environment(autoescape=select_autoescape(["html", "xml"], default_for_string=True, default=True))
+_HTML_TEMPLATE = _HTML_ENV.from_string("""<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">

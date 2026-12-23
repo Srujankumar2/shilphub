@@ -39,6 +39,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--parallel", action="store_true", help="Enable pytest-xdist (-n auto)")
     parser.add_argument("--report-only", action="store_true", help="Regenerate reports from latest JSON")
     parser.add_argument("--output-dir", default="", help="Override report output directory")
+    parser.add_argument(
+        "--min-coverage",
+        type=float,
+        default=0.0,
+        help="Fail with exit code 2 if execution coverage percentage is below this threshold.",
+    )
+    parser.add_argument(
+        "--mode",
+        default="full",
+        choices=["smoke", "full"],
+        help="Explicit execution mode: 'smoke' or 'full'.",
+    )
     args = parser.parse_args(argv)
 
     run_id = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
@@ -99,11 +111,19 @@ def main(argv: list[str] | None = None) -> int:
         )
         m = summary["metrics"]
         print(
-            f"\nREPORT GENERATED: {out_dir} | total={m['total_records']} "
+            f"\nREPORT GENERATED: {out_dir} | mode={args.mode} total={m['total_records']} "
             f"executed={m['executed_count']} passed={m['counts']['PASSED']} "
             f"failed={m['counts']['FAILED']} error={m['counts']['ERROR']} "
-            f"skipped={m['counts']['SKIPPED']} pass_rate={m['pass_rate_display']}"
+            f"skipped={m['counts']['SKIPPED']} pass_rate={m['pass_rate_display']} "
+            f"coverage={m['execution_coverage_display']}"
         )
+        cov = m.get("execution_coverage_pct")
+        if args.min_coverage > 0.0 and (cov is None or cov < args.min_coverage):
+            print(
+                f"ERROR (coverage gate): Actual coverage {m['execution_coverage_display']} "
+                f"is below required minimum {args.min_coverage:.2f}%."
+            )
+            return 2
 
     return proc.returncode
 

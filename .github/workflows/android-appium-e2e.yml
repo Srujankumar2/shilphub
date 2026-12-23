@@ -111,7 +111,7 @@ jobs:
         if: inputs.mode == 'full'
         run: |
           npm install -g appium@2.15.0
-          appium driver install uiautomator2
+          appium driver install uiautomator2@3.9.5
           appium --version
 
       - name: Run smoke mobile QA checks
@@ -136,19 +136,7 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          script: |
-            adb wait-for-device
-            adb install -r build/app/outputs/flutter-apk/app-debug.apk
-            nohup appium --address 127.0.0.1 --port 4723 --log /tmp/appium.log > /tmp/appium_stdout.log 2>&1 &
-            for i in $(seq 1 30); do
-              if curl -fsS http://127.0.0.1:4723/status >/dev/null; then
-                echo "Appium server ready."
-                break
-              fi
-              sleep 2
-            done
-            curl -fsS http://127.0.0.1:4723/status
-            python qa_automation/run_all_tests.py --env=staging --suite=mobile --output-dir=qa_automation/reports/android_appium
+          script: bash qa_automation/run_android_emulator_suite.sh
 
       - name: Cleanup emulator, Appium server & temporary build files
         if: always()

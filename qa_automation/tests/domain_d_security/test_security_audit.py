@@ -102,6 +102,11 @@ def test_web_release_bundle_contains_no_staging_or_secrets() -> None:
 @pytest.mark.domain_d_security
 @pytest.mark.parametrize("tool", ["semgrep", "gitleaks", "trivy"])
 def test_external_security_scanners_availability(tool: str) -> None:
-    if shutil.which(tool) is None:
-        pytest.skip(f"External security scanner '{tool}' not installed locally (configured in GitHub Actions Stage 8).")
-    pytest.skip(f"Run '{tool}' via CI Stage 8 or dedicated security command.")
+    import subprocess
+
+    exe = shutil.which(tool)
+    if exe is None:
+        pytest.skip(f"External security scanner '{tool}' not installed in this environment.")
+    flag = "version" if tool == "gitleaks" else "--version"
+    proc = subprocess.run([exe, flag], capture_output=True, text=True, timeout=30)
+    assert proc.returncode == 0, f"{tool} {flag} failed: {proc.stderr[:200]}"

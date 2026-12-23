@@ -248,3 +248,57 @@ def test_completeness_gate_fails_on_missing_file(tmp_path) -> None:
 
     with pytest.raises(RuntimeError, match="Missing execution results file"):
         validate_completeness(tmp_path / "does-not-exist.json", min_inventory=1200)
+
+
+@pytest.mark.framework
+@pytest.mark.smoke
+@pytest.mark.req("REQ-SEC-01")
+def test_html_report_escapes_xss_payloads(tmp_path) -> None:
+    from qa_automation.reporting.report_generator import generate_all_reports
+
+    xss = "<script>alert('xss')</script>"
+    rows = [
+        {
+            "test_id": f"xss_test_{xss}",
+            "requirement_id": "REQ-SEC-01",
+            "domain": "Domain D - Security",
+            "module": "Reporting",
+            "scenario": xss,
+            "environment": "staging",
+            "expected_result": "escaped",
+            "actual_result": xss,
+            "status": "PASSED",
+            "severity": "HIGH",
+            "duration_ms": 1.0,
+            "timestamp": "2026-12-23T00:00:00+00:00",
+            "evidence_ref": "unit",
+            "failure_reason": "",
+            "remediation": "",
+        }
+    ]
+    generate_all_reports(rows, tmp_path, run_id="xss_check", env_mode="staging", git_commit="test")
+    html = (tmp_path / "index.html").read_text(encoding="utf-8")
+    assert "<script>alert('xss')</script>" not in html
+    assert "&lt;script&gt;alert(&#39;xss&#39;)&lt;/script&gt;" in html
+
+
+@pytest.mark.framework
+@pytest.mark.smoke
+@pytest.mark.req("REQ-SEC-01")
+def test_consolidator_deduplicates_renamed_selenium_nodeids() -> None:
+    from qa_automation.reporting.consolidate_cloud_and_local import _merge_record, canonicalize_nodeid
+
+    old_id = "qa_automation/tests/domain_b_web/test_selenium_expansion.py::test_selenium_web_ux_and_navigation[home_tagline_visible]"
+    new_id = "qa_automation/tests/domain_b_web/test_selenium_expansion.py::test_selenium_web_ux_and_navigation[home_tagline_visible-/]"
+    assert canonicalize_nodeid(new_id) == old_id
+
+    merged: dict[str, dict[str, object]] = {}
+    aliases: list[dict[str, object]] = []
+    _merge_record(merged, {"evidence_ref": old_id, "test_id": "old", "status": "SKIPPED"}, "local", aliases)
+    _merge_record(merged, {"evidence_ref": new_id, "test_id": "new", "status": "PASSED"}, "cloud:51325672791", aliases)
+
+    assert len(merged) == 1
+    assert merged[old_id]["status"] == "PASSED"
+    assert len(aliases) == 1
+    assert aliases[0]["original_nodeid"] == new_id
+    assert aliases[0]["canonical_nodeid"] == old_id
