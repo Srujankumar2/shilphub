@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_to_public:
-        description: 'Publish sanitized bundle to Srujankumar2/shilphub-qa-reports (false = safe dry-run)'
+        description: 'Publish sanitized bundle to Srujankumar2/shilphub-qa-reports (false = safe dry-run; true allowed only on main)'
         required: false
         default: 'false'
         type: choice
@@ -29,6 +29,8 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
 
       - name: Setup Python 3.11
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -56,6 +58,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          TRUSTED_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           mkdir -p qa_automation/reports/cloud_runs
@@ -63,36 +66,49 @@ jobs:
           import json, os, subprocess, sys
           from pathlib import Path
           sys.path.insert(0, ".")
-          from qa_automation.reporting.publish_gate import validate_artifact_provenance
+          from qa_automation.reporting.publish_gate import REQUIRED_WORKFLOWS, validate_artifact_provenance
 
-          expected_sha = os.getenv("EXPECTED_SHA", "")
-          workflows = [
-              "android-appium-e2e.yml",
-              "baseline-load-testing.yml",
-              "selenium-e2e.yml",
-              "vulnerability-security-scan.yml",
-          ]
+          expected_sha = os.getenv("EXPECTED_SHA", "").strip()
+          trusted_repo = os.getenv("TRUSTED_REPO", "").strip()
+
+          def _is_ancestor(old_sha: str, new_sha: str) -> bool:
+              if not old_sha or not new_sha:
+                  return False
+              if old_sha == new_sha:
+                  return True
+              res = subprocess.run(
+                  ["git", "merge-base", "--is-ancestor", old_sha, new_sha],
+                  check=False,
+              )
+              return res.returncode == 0
+
           records = []
-          for wf in workflows:
+          for wf in REQUIRED_WORKFLOWS:
               raw_all = subprocess.check_output(
-                  ["gh", "run", "list", f"--workflow={wf}", "--limit=1", "--json", "databaseId,conclusion,headSha,createdAt"],
+                  ["gh", "run", "list", f"--workflow={wf}", "--limit=1", "--json", "databaseId,status,conclusion,headSha,headBranch,event,createdAt"],
                   text=True,
               )
               all_runs = json.loads(raw_all or "[]")
               latest_run = all_runs[0] if all_runs else None
 
               raw_ok = subprocess.check_output(
-                  ["gh", "run", "list", f"--workflow={wf}", "--status=success", "--limit=1", "--json", "databaseId,conclusion,headSha,createdAt"],
+                  ["gh", "run", "list", f"--workflow={wf}", "--status=success", "--limit=1", "--json", "databaseId,status,conclusion,headSha,headBranch,event,createdAt"],
                   text=True,
               )
               ok_runs = json.loads(raw_ok or "[]")
               latest_ok = ok_runs[0] if ok_runs else None
+              if latest_ok is not None:
+                  latest_ok["repository"] = trusted_repo
+
+              cand_sha = str((latest_ok or {}).get("headSha") or "")
+              anc = _is_ancestor(cand_sha, expected_sha) if (cand_sha and expected_sha) else None
 
               prov = validate_artifact_provenance(
                   workflow_file=wf,
                   latest_run=latest_run,
                   latest_success_run=latest_ok,
                   expected_sha=expected_sha,
+                  is_ancestor=anc,
               )
               records.append(prov)
               print(f"PROVENANCE {wf}: status={prov['status']} | {prov['reason']}")
@@ -109,19 +125,8 @@ jobs:
           Path("qa_automation/reports/cloud_runs/provenance.json").write_text(json.dumps(records, indent=2), encoding="utf-8")
           PY
 
-      - name: Evaluate trusted automatic/manual publish gate (fail-closed)
-        id: publish_gate
-        env:
-          TRIGGER_WORKFLOW_NAME: ${{ github.event.workflow_run.name || '' }}
-          TRIGGER_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch || '' }}
-          TRIGGER_CONCLUSION: ${{ github.event.workflow_run.conclusion || '' }}
-          TRIGGER_HEAD_SHA: ${{ github.event.workflow_run.head_sha || '' }}
-          PUBLISH_TO_PUBLIC: ${{ inputs.publish_to_public || 'false' }}
-        run: |
-          python qa_automation/reporting/publish_gate.py \
-            --provenance-file=qa_automation/reports/cloud_runs/provenance.json
-
       - name: Collect full inventory, consolidate cloud artifacts & generate all reports
+        id: build_reports
         env:
           SHILPHUB_STAGING_URL: ${{ secrets.SHILPHUB_STAGING_URL }}
           SHILPHUB_STAGING_PUBLISHABLE_KEY: ${{ secrets.SHILPHUB_STAGING_PUBLISHABLE_KEY }}
@@ -132,8 +137,28 @@ jobs:
           python qa_automation/reporting/consolidate_cloud_and_local.py
           python qa_automation/reporting/sanitize_for_pages.py --src=qa_automation/reports/consolidated --enforce-completeness --min-inventory=1200
 
+      - name: Evaluate final fail-closed publish gate (requires provenance + completeness + sanitization)
+        id: publish_gate
+        env:
+          TRIGGER_SOURCE_REPOSITORY: ${{ github.event.workflow_run.repository.full_name || github.repository }}
+          TRIGGER_WORKFLOW_NAME: ${{ github.event.workflow_run.name || '' }}
+          TRIGGER_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch || github.ref_name }}
+          TRIGGER_CONCLUSION: ${{ github.event.workflow_run.conclusion || '' }}
+          TRIGGER_HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          PUBLISH_TO_PUBLIC: ${{ inputs.publish_to_public || 'false' }}
+          COMPLETENESS_OK: ${{ steps.build_reports.outcome == 'success' && 'true' || 'false' }}
+          REPORTS_OK: ${{ steps.build_reports.outcome == 'success' && 'true' || 'false' }}
+          SANITIZATION_OK: ${{ steps.build_reports.outcome == 'success' && 'true' || 'false' }}
+        run: |
+          python qa_automation/reporting/publish_gate.py \
+            --provenance-file=qa_automation/reports/cloud_runs/provenance.json
+
       - name: Publish Step Summary
         if: always()
+        env:
+          PUBLISH_MODE: ${{ steps.publish_gate.outputs.publish_mode || 'blocked' }}
+          ALLOW_PUBLISH: ${{ steps.publish_gate.outputs.allow_publish || 'false' }}
+          PUBLISH_REASON: ${{ steps.publish_gate.outputs.publish_reason || 'gate not evaluated' }}
         run: |
           if [ -f qa_automation/reports/consolidated/summary.md ]; then
             cat qa_automation/reports/consolidated/summary.md >> "$GITHUB_STEP_SUMMARY"
@@ -141,15 +166,26 @@ jobs:
             cat qa_automation/reports/latest/summary.md >> "$GITHUB_STEP_SUMMARY"
           fi
           echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "- **Publish decision:** ${{ steps.publish_gate.outputs.publish_mode }} (allow=${{ steps.publish_gate.outputs.allow_publish }})" >> "$GITHUB_STEP_SUMMARY"
-          echo "- **Publish reason:** ${{ steps.publish_gate.outputs.publish_reason }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Publish decision:** $PUBLISH_MODE (allow=$ALLOW_PUBLISH)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Publish reason:** $PUBLISH_REASON" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f qa_automation/reports/cloud_runs/provenance.json ]; then
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "### Artifact Provenance (Fresh vs. Historical)" >> "$GITHUB_STEP_SUMMARY"
+            python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          for r in json.loads(open("qa_automation/reports/cloud_runs/provenance.json", encoding="utf-8").read()):
+              print(f"- `{r.get('workflow')}`: **{r.get('status')}** — {r.get('reason')}")
+          PY
+          fi
 
       - name: Upload private consolidated QA reports (30-day retention)
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: continuous-qa-private-reports
-          path: qa_automation/reports/consolidated/
+          path: |
+            qa_automation/reports/consolidated/
+            qa_automation/reports/cloud_runs/provenance.json
           retention-days: 30
 
       - name: Upload sanitized public staging bundle (dry-run review)
@@ -161,7 +197,7 @@ jobs:
           include-hidden-files: true
           retention-days: 30
 
-      - name: Publish sanitized bundle to public QA repo (trusted auto on main OR explicit manual true)
+      - name: Publish sanitized bundle to public QA repo (trusted main auto OR explicit main manual)
         if: steps.publish_gate.outputs.allow_publish == 'true'
         env:
           QA_REPORTS_PUBLISH_TOKEN: ${{ secrets.QA_REPORTS_PUBLISH_TOKEN }}

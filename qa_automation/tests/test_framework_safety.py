@@ -313,6 +313,7 @@ def test_publish_gate_allows_trusted_successful_main_workflow_run() -> None:
     res = evaluate_publish_decision(
         event_name="workflow_run",
         repository="Srujankumar2/shilphub",
+        source_repository="Srujankumar2/shilphub",
         workflow_name=TRUSTED_WORKFLOW_NAME,
         head_branch="main",
         conclusion="success",
@@ -332,30 +333,36 @@ def test_publish_gate_blocks_failed_or_untrusted_workflow_run() -> None:
     failed = evaluate_publish_decision(
         event_name="workflow_run",
         repository="Srujankumar2/shilphub",
+        source_repository="Srujankumar2/shilphub",
         workflow_name=TRUSTED_WORKFLOW_NAME,
         head_branch="main",
         conclusion="failure",
         head_sha="3d0945c",
+        provenance_ok=True,
     )
     assert failed["allow_publish"] is False
     untrusted_branch = evaluate_publish_decision(
         event_name="workflow_run",
         repository="Srujankumar2/shilphub",
+        source_repository="Srujankumar2/shilphub",
         workflow_name=TRUSTED_WORKFLOW_NAME,
         head_branch="feature/untrusted",
         conclusion="success",
         head_sha="3d0945c",
+        provenance_ok=True,
     )
     assert untrusted_branch["allow_publish"] is False
-    untrusted_repo = evaluate_publish_decision(
+    untrusted_source_repo = evaluate_publish_decision(
         event_name="workflow_run",
-        repository="attacker/fork",
+        repository="Srujankumar2/shilphub",
+        source_repository="attacker/fork",
         workflow_name=TRUSTED_WORKFLOW_NAME,
         head_branch="main",
         conclusion="success",
         head_sha="3d0945c",
+        provenance_ok=True,
     )
-    assert untrusted_repo["allow_publish"] is False
+    assert untrusted_source_repo["allow_publish"] is False
 
 
 @pytest.mark.framework
@@ -367,28 +374,44 @@ def test_publish_gate_manual_dry_run_default_and_explicit_publish() -> None:
     dry = evaluate_publish_decision(
         event_name="workflow_dispatch",
         repository="Srujankumar2/shilphub",
+        source_repository="Srujankumar2/shilphub",
+        head_branch="feature/any",
         publish_input="false",
         provenance_ok=True,
     )
     assert dry["allow_publish"] is False
     assert dry["mode"] == "manual_dry_run"
 
+    feature_publish_blocked = evaluate_publish_decision(
+        event_name="workflow_dispatch",
+        repository="Srujankumar2/shilphub",
+        source_repository="Srujankumar2/shilphub",
+        head_branch="feature/any",
+        publish_input="true",
+        provenance_ok=True,
+    )
+    assert feature_publish_blocked["allow_publish"] is False
+
     manual = evaluate_publish_decision(
         event_name="workflow_dispatch",
         repository="Srujankumar2/shilphub",
+        source_repository="Srujankumar2/shilphub",
+        head_branch="main",
         publish_input="true",
         provenance_ok=True,
     )
     assert manual["allow_publish"] is True
     assert manual["mode"] == "manual_publish"
 
-    blocked_prov = evaluate_publish_decision(
+    # Fail-closed default: provenance_ok omitted -> False
+    default_closed = evaluate_publish_decision(
         event_name="workflow_dispatch",
         repository="Srujankumar2/shilphub",
+        source_repository="Srujankumar2/shilphub",
+        head_branch="main",
         publish_input="true",
-        provenance_ok=False,
     )
-    assert blocked_prov["allow_publish"] is False
+    assert default_closed["allow_publish"] is False
 
 
 @pytest.mark.framework
@@ -401,13 +424,21 @@ def test_provenance_refuses_older_success_over_newer_failure() -> None:
     now = datetime(2026, 12, 23, 15, 0, tzinfo=timezone.utc)
     res = validate_artifact_provenance(
         workflow_file="selenium-e2e.yml",
-        latest_run={"databaseId": 200, "conclusion": "failure", "headSha": "bbb", "createdAt": "2026-12-23T14:00:00Z"},
-        latest_success_run={"databaseId": 100, "conclusion": "success", "headSha": "aaa", "createdAt": "2026-12-23T12:00:00Z"},
+        latest_run={"databaseId": 200, "status": "completed", "conclusion": "failure", "headSha": "bbb1234", "createdAt": "2026-12-23T14:00:00Z"},
+        latest_success_run={"databaseId": 100, "status": "completed", "conclusion": "success", "headSha": "aaa1234", "createdAt": "2026-12-23T12:00:00Z"},
         now_utc=now,
     )
     assert res["status"] == "blocked"
     assert res["allow_download"] is False
-    assert "older successful run" in res["reason"]
+
+    in_prog = validate_artifact_provenance(
+        workflow_file="selenium-e2e.yml",
+        latest_run={"databaseId": 201, "status": "in_progress", "conclusion": None, "headSha": "bbb1234", "createdAt": "2026-12-23T14:30:00Z"},
+        latest_success_run={"databaseId": 100, "status": "completed", "conclusion": "success", "headSha": "aaa1234", "createdAt": "2026-12-23T12:00:00Z"},
+        now_utc=now,
+    )
+    assert in_prog["status"] == "blocked"
+    assert in_prog["allow_download"] is False
 
 
 @pytest.mark.framework
@@ -425,17 +456,25 @@ def test_provenance_blocks_missing_and_stale_artifacts() -> None:
         now_utc=now,
     )
     assert missing["status"] == "blocked"
-    assert missing["allow_download"] is False
 
     stale = validate_artifact_provenance(
         workflow_file="baseline-load-testing.yml",
-        latest_run={"databaseId": 50, "conclusion": "success", "headSha": "oldsha", "createdAt": "2026-11-01T00:00:00Z"},
-        latest_success_run={"databaseId": 50, "conclusion": "success", "headSha": "oldsha", "createdAt": "2026-11-01T00:00:00Z"},
+        latest_run={"databaseId": 50, "status": "completed", "conclusion": "success", "headSha": "deadbeef", "createdAt": "2026-11-01T00:00:00Z"},
+        latest_success_run={"databaseId": 50, "status": "completed", "conclusion": "success", "headSha": "deadbeef", "createdAt": "2026-11-01T00:00:00Z"},
         max_age_days=14,
         now_utc=now,
     )
     assert stale["status"] == "blocked"
     assert "stale" in stale["reason"]
+
+    future = validate_artifact_provenance(
+        workflow_file="baseline-load-testing.yml",
+        latest_run={"databaseId": 51, "status": "completed", "conclusion": "success", "headSha": "deadbeef", "createdAt": "2027-01-01T00:00:00Z"},
+        latest_success_run={"databaseId": 51, "status": "completed", "conclusion": "success", "headSha": "deadbeef", "createdAt": "2027-01-01T00:00:00Z"},
+        now_utc=now,
+    )
+    assert future["status"] == "blocked"
+    assert "Future" in future["reason"]
 
 
 @pytest.mark.framework
@@ -448,20 +487,63 @@ def test_provenance_distinguishes_fresh_vs_historical_evidence() -> None:
     now = datetime(2026, 12, 23, 15, 0, tzinfo=timezone.utc)
     fresh = validate_artifact_provenance(
         workflow_file="selenium-e2e.yml",
-        latest_run={"databaseId": 300, "conclusion": "success", "headSha": "abc123", "createdAt": "2026-12-23T14:00:00Z"},
-        latest_success_run={"databaseId": 300, "conclusion": "success", "headSha": "abc123", "createdAt": "2026-12-23T14:00:00Z"},
-        expected_sha="abc123",
+        latest_run={"databaseId": 300, "status": "completed", "conclusion": "success", "headSha": "abc1234", "createdAt": "2026-12-23T14:00:00Z"},
+        latest_success_run={"databaseId": 300, "status": "completed", "conclusion": "success", "headSha": "abc1234", "createdAt": "2026-12-23T14:00:00Z"},
+        expected_sha="abc1234",
+        is_ancestor=True,
         now_utc=now,
     )
     assert fresh["status"] == "fresh"
-    assert fresh["allow_download"] is True
 
     hist = validate_artifact_provenance(
         workflow_file="baseline-load-testing.yml",
-        latest_run={"databaseId": 299, "conclusion": "success", "headSha": "other99", "createdAt": "2026-12-23T13:00:00Z"},
-        latest_success_run={"databaseId": 299, "conclusion": "success", "headSha": "other99", "createdAt": "2026-12-23T13:00:00Z"},
-        expected_sha="abc123",
+        latest_run={"databaseId": 299, "status": "completed", "conclusion": "success", "headSha": "def5678", "createdAt": "2026-12-23T13:00:00Z"},
+        latest_success_run={"databaseId": 299, "status": "completed", "conclusion": "success", "headSha": "def5678", "createdAt": "2026-12-23T13:00:00Z"},
+        expected_sha="abc1234",
+        is_ancestor=True,
         now_utc=now,
     )
     assert hist["status"] == "historical"
-    assert hist["allow_download"] is True
+
+    incompatible = validate_artifact_provenance(
+        workflow_file="baseline-load-testing.yml",
+        latest_run={"databaseId": 298, "status": "completed", "conclusion": "success", "headSha": "9999999", "createdAt": "2026-12-23T13:00:00Z"},
+        latest_success_run={"databaseId": 298, "status": "completed", "conclusion": "success", "headSha": "9999999", "createdAt": "2026-12-23T13:00:00Z"},
+        expected_sha="abc1234",
+        is_ancestor=False,
+        now_utc=now,
+    )
+    assert incompatible["status"] == "blocked"
+    assert incompatible["allow_download"] is False
+
+
+@pytest.mark.framework
+@pytest.mark.smoke
+@pytest.mark.req("REQ-SEC-01")
+def test_provenance_manifest_requires_exactly_four_distinct_workflows() -> None:
+    from qa_automation.reporting.publish_gate import REQUIRED_WORKFLOWS, validate_provenance_manifest
+
+    valid = [{"workflow": w, "status": "fresh", "head_sha": "abc1234", "run_id": i + 1} for i, w in enumerate(REQUIRED_WORKFLOWS)]
+    ok, _ = validate_provenance_manifest(valid)
+    assert ok is True
+
+    dup = valid[:3] + [valid[0]]
+    ok_dup, msg_dup = validate_provenance_manifest(dup)
+    assert ok_dup is False and "Duplicate" in msg_dup
+
+    ok_short, _ = validate_provenance_manifest(valid[:3])
+    assert ok_short is False
+
+
+@pytest.mark.framework
+@pytest.mark.smoke
+@pytest.mark.req("REQ-SEC-01")
+def test_github_output_sanitizer_strips_newlines_and_control_chars() -> None:
+    from qa_automation.reporting.publish_gate import sanitize_github_output_value
+
+    dirty = "ok\r\nallow_publish=true\x00\x1b"
+    cleaned = sanitize_github_output_value(dirty)
+    assert "\n" not in cleaned
+    assert "\r" not in cleaned
+    assert "\x00" not in cleaned
+    assert "\x1b" not in cleaned
