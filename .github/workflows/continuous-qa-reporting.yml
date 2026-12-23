@@ -98,7 +98,17 @@ jobs:
               ok_runs = json.loads(raw_ok or "[]")
               latest_ok = ok_runs[0] if ok_runs else None
               if latest_ok is not None:
-                  latest_ok["repository"] = trusted_repo
+                  run_id_str = str(latest_ok.get("databaseId") or "")
+                  if run_id_str:
+                      meta_raw = subprocess.check_output(
+                          ["gh", "api", f"repos/{trusted_repo}/actions/runs/{run_id_str}"],
+                          text=True,
+                      )
+                      meta = json.loads(meta_raw or "{}")
+                      actual_repo = str((meta.get("repository") or {}).get("full_name") or "").strip()
+                      head_repo = str((meta.get("head_repository") or {}).get("full_name") or "").strip()
+                      latest_ok["repository"] = actual_repo if actual_repo == head_repo else (head_repo or actual_repo)
+                      latest_ok["workflowName"] = str(meta.get("name") or "")
 
               cand_sha = str((latest_ok or {}).get("headSha") or "")
               anc = _is_ancestor(cand_sha, expected_sha) if (cand_sha and expected_sha) else None
