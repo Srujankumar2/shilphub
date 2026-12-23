@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   consolidate_and_report:
-    name: Consolidate, Sanitize & Report (Dry-Run Default)
+    name: Consolidate Full Inventory, Gate & Report (Dry-Run Default)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -39,29 +39,48 @@ jobs:
       - name: Install Python QA dependencies
         run: python -m pip install -r qa_automation/requirements.txt
 
-      - name: Run framework safety & sanitizer tests
+      - name: Run all framework safety & completeness-gate regression tests
         run: python -m pytest qa_automation/tests/test_framework_safety.py -v
 
-      - name: Run read-only reporting smoke & generate private artifacts
+      - name: Retrieve latest successful artifacts from all 4 primary QA workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          python qa_automation/run_all_tests.py --env=prod_readonly --suite=framework --output-dir=qa_automation/reports/latest
-          python qa_automation/reporting/sanitize_for_pages.py
+          mkdir -p qa_automation/reports/cloud_runs
+          for WF_FILE in android-appium-e2e.yml baseline-load-testing.yml selenium-e2e.yml vulnerability-security-scan.yml; do
+            RUN_ID=$(gh run list --workflow="$WF_FILE" --status=success --limit=1 --json databaseId --jq '.[0].databaseId // empty')
+            if [ -n "$RUN_ID" ]; then
+              echo "Downloading artifact for $WF_FILE (run $RUN_ID)"
+              mkdir -p "qa_automation/reports/cloud_runs/${WF_FILE%.yml}_${RUN_ID}"
+              gh run download "$RUN_ID" --dir "qa_automation/reports/cloud_runs/${WF_FILE%.yml}_${RUN_ID}" || echo "WARN: artifact unavailable for $WF_FILE run $RUN_ID"
+            else
+              echo "WARN: no successful run found for $WF_FILE"
+            fi
+          done
+
+      - name: Collect full inventory, consolidate cloud artifacts & generate all reports
+        run: |
+          python qa_automation/run_all_tests.py --env=prod_readonly --suite=all --output-dir=qa_automation/reports/latest
+          python qa_automation/reporting/consolidate_cloud_and_local.py
+          python qa_automation/reporting/sanitize_for_pages.py --src=qa_automation/reports/consolidated --enforce-completeness --min-inventory=1200
 
       - name: Publish Step Summary
         if: always()
         run: |
-          if [ -f qa_automation/reports/latest/summary.md ]; then
+          if [ -f qa_automation/reports/consolidated/summary.md ]; then
+            cat qa_automation/reports/consolidated/summary.md >> "$GITHUB_STEP_SUMMARY"
+          elif [ -f qa_automation/reports/latest/summary.md ]; then
             cat qa_automation/reports/latest/summary.md >> "$GITHUB_STEP_SUMMARY"
           fi
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "- **Publish mode:** ${{ inputs.publish_to_public || 'false (dry-run)' }}" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload private complete QA reports (30-day retention)
+      - name: Upload private consolidated QA reports (30-day retention)
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: continuous-qa-private-reports
-          path: qa_automation/reports/latest/
+          path: qa_automation/reports/consolidated/
           retention-days: 30
 
       - name: Upload sanitized public staging bundle (dry-run review)

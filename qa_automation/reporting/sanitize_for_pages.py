@@ -9,9 +9,43 @@ STRICT SAFETY:
 
 from __future__ import annotations
 
+import json
 import re
 import shutil
 from pathlib import Path
+
+REQUIRED_DOMAINS = {
+    "Domain A - Mobile",
+    "Domain B - Web",
+    "Domain D - Security",
+    "Domain E - Performance",
+}
+DEFAULT_MIN_INVENTORY = 1200
+
+
+def validate_completeness(
+    results_json_path: Path, min_inventory: int = DEFAULT_MIN_INVENTORY
+) -> dict[str, object]:
+    """Fail-closed completeness gate: prevent safety-only/partial reports from replacing public dashboard."""
+    if not results_json_path.exists():
+        raise RuntimeError(
+            f"ABORT (completeness gate): Missing execution results file: {results_json_path}"
+        )
+    data = json.loads(results_json_path.read_text(encoding="utf-8"))
+    results = data.get("results", []) if isinstance(data, dict) else data
+    total = len(results)
+    if total < min_inventory:
+        raise RuntimeError(
+            f"ABORT (completeness gate): Report has only {total} test records "
+            f"(minimum required: {min_inventory}). Refusing to overwrite comprehensive public dashboard."
+        )
+    domains = {str(r.get("domain", "")) for r in results}
+    missing = sorted(REQUIRED_DOMAINS - domains)
+    if missing:
+        raise RuntimeError(
+            f"ABORT (completeness gate): Missing required workflow domain(s): {missing}."
+        )
+    return {"total_records": total, "domains": sorted(domains)}
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 SRC_DIR = PROJECT_ROOT / "qa_automation" / "reports" / "consolidated"
@@ -66,10 +100,18 @@ def scan_text_for_secrets(text: str, filename: str) -> None:
             )
 
 
-def build_sanitized_bundle(src: Path | None = None, dest: Path = OUT_DIR) -> list[str]:
+def build_sanitized_bundle(
+    src: Path | None = None,
+    dest: Path = OUT_DIR,
+    *,
+    enforce_completeness: bool = False,
+    min_inventory: int = DEFAULT_MIN_INVENTORY,
+) -> list[str]:
     active_src = src if src is not None else (SRC_DIR if SRC_DIR.exists() else FALLBACK_SRC_DIR)
     if not active_src.exists():
         raise FileNotFoundError(f"Source report directory not found: {active_src}")
+    if enforce_completeness:
+        validate_completeness(active_src / "execution-results.json", min_inventory=min_inventory)
     if dest.exists():
         shutil.rmtree(dest)
     dest.mkdir(parents=True, exist_ok=True)
@@ -91,7 +133,19 @@ def build_sanitized_bundle(src: Path | None = None, dest: Path = OUT_DIR) -> lis
 
 
 if __name__ == "__main__":
-    files = build_sanitized_bundle()
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Build & scan sanitized public QA Pages bundle")
+    parser.add_argument("--src", default="", help="Optional source report directory")
+    parser.add_argument("--enforce-completeness", action="store_true", help="Fail closed if < 1,200 tests or missing primary domain")
+    parser.add_argument("--min-inventory", type=int, default=DEFAULT_MIN_INVENTORY)
+    args = parser.parse_args()
+    src_path = Path(args.src) if args.src else None
+    files = build_sanitized_bundle(
+        src=src_path,
+        enforce_completeness=args.enforce_completeness,
+        min_inventory=args.min_inventory,
+    )
     print(f"SANITIZED_BUNDLE_READY ({len(files)} files) -> {OUT_DIR}")
     for f in files:
         print(f"  - {f}")
