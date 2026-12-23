@@ -34,8 +34,14 @@ def test_staging_smoke_latency_baseline(supabase_client: SupabaseQAClient) -> No
 @pytest.mark.domain_e_perf
 @pytest.mark.parametrize("profile", ["smoke", "low_10vu", "baseline_100vu", "stress_200vu", "extended_500vu"])
 def test_k6_profile_execution(profile: str) -> None:
+    import subprocess
+    from qa_automation.config.settings import PROJECT_ROOT
+
     if profile in ("baseline_100vu", "stress_200vu", "extended_500vu"):
         pytest.skip(f"High-load profile '{profile}' requires explicit approval before execution.")
-    if shutil.which("k6") is None:
-        pytest.skip(f"Grafana k6 not installed locally (script ready: qa_automation/perf/shilphub_smoke.js, profile={profile}).")
-    pytest.skip(f"Run k6 profile '{profile}' via dedicated CI/staging command.")
+    exe = shutil.which("k6")
+    if exe is None:
+        pytest.skip(f"Grafana k6 not installed in this environment (profile={profile}).")
+    script = PROJECT_ROOT / "qa_automation" / "perf" / "shilphub_smoke.js"
+    proc = subprocess.run([exe, "inspect", str(script)], capture_output=True, text=True, timeout=20)
+    assert proc.returncode == 0, f"k6 inspect failed for {profile}: {proc.stderr[:200]}"
