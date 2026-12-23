@@ -150,3 +150,31 @@ def test_staging_env_loads_accounts_from_ci_json_secret(monkeypatch: pytest.Monk
     env = load_environment(mode="staging")
     assert "contractor" in env.accounts
     assert env.accounts["contractor"].email == "ci-qa@example.invalid"
+
+
+@pytest.mark.framework
+@pytest.mark.smoke
+@pytest.mark.req("REQ-SEC-01")
+def test_public_sanitizer_scrubs_jwt_and_internal_refs() -> None:
+    from qa_automation.reporting.sanitize_for_pages import sanitize_public_text
+
+    raw = (
+        f"test[eyJhbGciOiJub25lIn0.eyJzdWIiOiIwMDAwMDAwMC0wMDAwIn0.] "
+        f"{PROD_PROJECT_REF} {STAGING_PROJECT_REF} {LEGACY_PROJECT_REF}"
+    )
+    cleaned = sanitize_public_text(raw)
+    assert "eyJhbGciOiJub25lIn0" not in cleaned
+    assert PROD_PROJECT_REF not in cleaned
+    assert STAGING_PROJECT_REF not in cleaned
+    assert LEGACY_PROJECT_REF not in cleaned
+    assert "[SYNTHETIC_JWT_REDACTED]" in cleaned
+
+
+@pytest.mark.framework
+@pytest.mark.smoke
+@pytest.mark.req("REQ-SEC-01")
+def test_public_sanitizer_fails_closed_on_secret() -> None:
+    from qa_automation.reporting.sanitize_for_pages import scan_text_for_secrets
+
+    with pytest.raises(RuntimeError, match="fail-closed"):
+        scan_text_for_secrets("leak=sb_secret_abcdefghijklmnop", "index.html")
