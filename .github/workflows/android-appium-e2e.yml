@@ -111,7 +111,7 @@ jobs:
         if: inputs.mode == 'full'
         run: |
           npm install -g appium@2.15.0
-          appium driver install uiautomator2
+          appium driver install uiautomator2@3.9.5
           appium --version
 
       - name: Run smoke mobile QA checks
