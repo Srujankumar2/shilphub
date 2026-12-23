@@ -156,27 +156,27 @@ export default function (data) {
 
   switch (scenario) {
     case 'marketplace_browse_materials':
-      res = http.get(`${STAGING_URL}/rest/v1/materials?select=id,title,category,price_per_unit&limit=5`, { headers: anonH, tags });
+      res = http.get(`${STAGING_URL}/rest/v1/materials?select=id,name,category,price&limit=5`, { headers: anonH, tags });
       ok = res.status === 200;
       break;
     case 'marketplace_browse_equipment':
-      res = http.get(`${STAGING_URL}/rest/v1/equipment?select=id,name,category,daily_rate&limit=5`, { headers: anonH, tags });
+      res = http.get(`${STAGING_URL}/rest/v1/equipment?select=id&limit=5`, { headers: anonH, tags });
       ok = res.status === 200;
       break;
     case 'marketplace_browse_jobs':
-      res = http.get(`${STAGING_URL}/rest/v1/jobs?select=id,title,category,budget_min&limit=5`, { headers: anonH, tags });
+      res = http.get(`${STAGING_URL}/rest/v1/jobs?select=id,title,salary&limit=5`, { headers: anonH, tags });
       ok = res.status === 200;
       break;
     case 'marketplace_browse_workers':
-      res = http.get(`${STAGING_URL}/rest/v1/worker_profiles?select=user_id,trade,daily_rate&limit=5`, { headers: anonH, tags });
+      res = http.get(`${STAGING_URL}/rest/v1/worker_profiles?select=id,expected_wage,experience_years&limit=5`, { headers: anonH, tags });
       ok = res.status === 200;
       break;
     case 'search_filter_category':
-      res = http.get(`${STAGING_URL}/rest/v1/materials?select=id,title&category=eq.Cement&limit=5`, { headers: anonH, tags });
+      res = http.get(`${STAGING_URL}/rest/v1/materials?select=id,name&category=eq.Cement&limit=5`, { headers: anonH, tags });
       ok = res.status === 200;
       break;
     case 'search_filter_price_range':
-      res = http.get(`${STAGING_URL}/rest/v1/materials?select=id,title,price_per_unit&price_per_unit=gte.0&price_per_unit=lte.50000&limit=5`, { headers: anonH, tags });
+      res = http.get(`${STAGING_URL}/rest/v1/materials?select=id,name,price&price=gte.0&price=lte.50000&limit=5`, { headers: anonH, tags });
       ok = res.status === 200;
       break;
     case 'geo_nearby_rpc_workers':
