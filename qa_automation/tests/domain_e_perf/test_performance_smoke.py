@@ -43,5 +43,10 @@ def test_k6_profile_execution(profile: str) -> None:
     if exe is None:
         pytest.skip(f"Grafana k6 not installed in this environment (profile={profile}).")
     script = PROJECT_ROOT / "qa_automation" / "perf" / "shilphub_smoke.js"
-    proc = subprocess.run([exe, "inspect", str(script)], capture_output=True, text=True, timeout=20)
+    proc = subprocess.run(
+        [exe, "inspect", "-e", "STAGING_URL=https://apmdfqjbyujecrvvyvco.supabase.co", str(script)],
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
     assert proc.returncode == 0, f"k6 inspect failed for {profile}: {proc.stderr[:200]}"
