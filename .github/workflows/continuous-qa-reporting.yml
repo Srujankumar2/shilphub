@@ -28,10 +28,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout source
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Setup Python 3.11
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: '3.11'
           cache: 'pip'
@@ -41,6 +41,16 @@ jobs:
 
       - name: Run all framework safety & completeness-gate regression tests
         run: python -m pytest qa_automation/tests/test_framework_safety.py -v
+
+      - name: Fetch published release APKs & live web bundle for read-only verification
+        run: |
+          mkdir -p build/app/outputs/flutter-apk build/web
+          curl -fsSL -o build/app/outputs/flutter-apk/app-release.apk \
+            "https://github.com/Srujankumar2/shilphub-downloads/releases/download/v1.0.0/ShilpHub-v1.0.0-universal.apk"
+          curl -fsSL -o build/app/outputs/flutter-apk/app-arm64-v8a-release.apk \
+            "https://github.com/Srujankumar2/shilphub-downloads/releases/download/v1.0.0/ShilpHub-v1.0.0-arm64.apk"
+          curl -fsSL -o build/web/main.dart.js "https://shilphub.pages.dev/main.dart.js"
+          ls -lh build/app/outputs/flutter-apk/*.apk build/web/main.dart.js
 
       - name: Retrieve latest successful artifacts from all 4 primary QA workflows
         env:
@@ -59,8 +69,13 @@ jobs:
           done
 
       - name: Collect full inventory, consolidate cloud artifacts & generate all reports
+        env:
+          SHILPHUB_STAGING_URL: ${{ secrets.SHILPHUB_STAGING_URL }}
+          SHILPHUB_STAGING_PUBLISHABLE_KEY: ${{ secrets.SHILPHUB_STAGING_PUBLISHABLE_KEY }}
+          SHILPHUB_STAGING_ACCOUNTS_JSON: ${{ secrets.SHILPHUB_STAGING_ACCOUNTS_JSON }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
-          python qa_automation/run_all_tests.py --env=prod_readonly --suite=all --output-dir=qa_automation/reports/latest
+          python qa_automation/run_all_tests.py --env=staging --suite=all --output-dir=qa_automation/reports/latest
           python qa_automation/reporting/consolidate_cloud_and_local.py
           python qa_automation/reporting/sanitize_for_pages.py --src=qa_automation/reports/consolidated --enforce-completeness --min-inventory=1200
 
@@ -77,7 +92,7 @@ jobs:
 
       - name: Upload private consolidated QA reports (30-day retention)
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: continuous-qa-private-reports
           path: qa_automation/reports/consolidated/
@@ -85,10 +100,11 @@ jobs:
 
       - name: Upload sanitized public staging bundle (dry-run review)
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: continuous-qa-sanitized-pages-bundle
           path: qa_automation/reports/public_pages_staging/
+          include-hidden-files: true
           retention-days: 30
 
       - name: Publish sanitized bundle to public QA repo (only when explicitly enabled + token present)
